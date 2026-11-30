@@ -1,0 +1,32 @@
+{
+	"author": {
+		"name": "Baptiste Pillot",
+		"email": "baptiste@pillot.fr"
+	},
+	"description": "Lets people on different devices edit the same HTML form together in real time",
+	"files": [
+		"LICENSE",
+		"README.md",
+		"docs"
+	],
+	"homepage": "https://it.rocks",
+	"keywords": [
+		"backend",
+		"collaborative editing",
+		"collaborative presence",
+		"DOM",
+		"form synchronisation",
+		"front-end",
+		"HTML forms",
+		"it.rocks",
+		"real-time",
+		"websocket"
+	],
+	"license": "LGPL-3.0-or-later",
+	"name": "@itrocks/sync",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/itrocks-ts/sync.git"
+	},
+	"version": "0.0.1"
+}

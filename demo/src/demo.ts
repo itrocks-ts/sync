@@ -33,6 +33,7 @@ import type { RuntimeSnapshot }      from './runtime-state.js'
 import { socketURL }                 from './runtime.js'
 import { watchRuntime }              from './runtime.js'
 import './panel-focus.js'
+import { bindPanel }                 from './panel-settings.js'
 
 type SavedRow = Record<string, unknown>
 
@@ -423,6 +424,7 @@ watchPreference('programmingLanguage', () => {
 	updateSource()
 })
 displayLanguage(readPreference('programmingLanguage'))
+bindPanel(element<HTMLDetailsElement>('.code-example'), settings.searchParams, 'cp', updateSettings)
 restart()
 watchRuntime(snapshot => {
 	discoveryFailed = Boolean(snapshot.unavailable)

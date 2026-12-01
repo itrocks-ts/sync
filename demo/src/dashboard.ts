@@ -2,6 +2,7 @@ import { copy }               from './copy.js'
 import type { Layout }         from './dashboard-settings.js'
 import { readDashboard }      from './dashboard-settings.js'
 import { element }            from './element.js'
+import { setPanelQuery }      from './panel-settings.js'
 import { people }             from './people.js'
 import { pluginOptions }      from './plugin-options.js'
 import { readPlugins }        from './plugin-options.js'
@@ -99,6 +100,9 @@ let   mode = saved.layout
 
 const serverURL = new URL('./server-view.html', import.meta.url)
 serverURL.searchParams.set('room', room)
+if (settings.searchParams.get('scp') === '1') {
+	serverURL.searchParams.set('scp', '1')
+}
 const candidate = settings.searchParams.get('candidate')
 if (candidate) {
 	serverURL.searchParams.set('candidate', candidate)
@@ -123,6 +127,9 @@ function addClient(number: number, inWindow = false, reuseVacant = false)
 	url.searchParams.set('room', room)
 	url.searchParams.set('person', person)
 	url.searchParams.set('client', label)
+	if (settings.searchParams.get('cp' + number) === '1') {
+		url.searchParams.set('cp', '1')
+	}
 	setPluginQuery(url, settings.searchParams.get('plugins'))
 
 	const following = clientNumbers.slice(number).map(index => views.get('client-' + index)?.tab).find(Boolean)
@@ -570,6 +577,11 @@ function writeLayout(url: URL)
 {
 	url.searchParams.delete('clients')
 	url.searchParams.set('layout', mode)
+	for (const key of [...url.searchParams.keys()]) {
+		if (/^cp\d+$/.test(key) && !views.has('client-' + key.slice(2))) {
+			url.searchParams.delete(key)
+		}
+	}
 	const slots = split()?.slots ?? [active]
 	for (const [id, view] of views) {
 		const suffix = (id === 'server') ? 's' : id.slice('client-'.length)
@@ -583,6 +595,13 @@ function writeLayout(url: URL)
 			const slot = view.frame.hasAttribute('src') ? slots.indexOf(id) + 1 : 0
 			url.searchParams.delete(window)
 			url.searchParams.set(panel, slot ? String(slot) : '')
+		}
+		const query = view.url.searchParams
+		if (id === 'server') {
+			setPanelQuery(url.searchParams, 'scp', query.get('scp') === '1' ? '1' : null)
+		}
+		else {
+			setPanelQuery(url.searchParams, 'cp' + suffix, query.get('cp') === '1' ? '1' : null)
 		}
 	}
 	url.search = url.search.replace(/([?&]w(?:s|[1-9]\d*))=(?=&|$)/g, '$1')
@@ -681,6 +700,7 @@ function receivePanelMessage(event: MessageEvent)
 		// Ignore settings from the old copy when the new copy is taking over.
 		if ((embedded && !view.frame.hidden) || (embedded && view.returning) || (detached && !view.returning)) {
 			view.url = url
+			persistSettings()
 		}
 		if (!event.data.ready) return
 		if (detached && !view.returning) {

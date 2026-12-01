@@ -612,7 +612,7 @@ test('a client can move to another window and return while fresh dashboards stay
 	assert.equal(await item(second).inputValue(), 'Heavyweight recycled paper')
 })
 
-test('the dashboard URL and copied link preserve panels and windows while language stays in the browser', async t => {
+test('the dashboard URL and copied link preserve panels, windows and open sections', async t => {
 	const browser = await openBrowser(t)
 	const base = await serveDemo(t)
 	const context = await browser.newContext({ viewport: { width: 1200, height: 900 } })
@@ -633,12 +633,21 @@ test('the dashboard URL and copied link preserve panels and windows while langua
 	const tab = number => page.getByRole('tab', { name: 'Client ' + number, exact: true })
 	const first = page.frameLocator('iframe[title="Client 1"]')
 	const second = page.frameLocator('iframe[title="Client 2"]')
+	const server = page.frameLocator('iframe[title="Server"]')
+	const sectionSettings = url => [...new URL(url).searchParams].filter(([key]) => /^(?:scp|cp\d+)$/.test(key))
 	assert.equal(await page.getByRole('heading', { name: 'sync', exact: true }).getByRole('link').getAttribute('href'),
 		'https://www.npmjs.com/package/@itrocks/sync')
 	assert.equal(await page.locator('main.dashboard').evaluate(element => getComputedStyle(element).padding), '10px')
 	assert.equal(await page.getByRole('tablist').evaluate(element => getComputedStyle(element).gap), '0px')
 	assert.equal(await page.getByText('Edit a field in one client and check the others.').count(), 0)
 	assert.equal(await first.getByRole('button', { name: 'Copy demo link to clipboard' }).count(), 0)
+	assert.equal(await server.locator('.code-example[open]').count(), 0)
+	assert.deepEqual(sectionSettings(page.url()), [])
+	await server.locator('.code-example > summary').click()
+	await eventually(() => {
+		const params = new URL(page.url()).searchParams
+		return params.get('scp') === '1'
+	}, 'Server code is saved in the dashboard URL')
 	await layoutChoice(page, 2).click()
 	assert.equal(await page.getByRole('radio', { name: 'Stacked view' }).isChecked(), true)
 	for (const width of [1200, 390]) {
@@ -652,6 +661,7 @@ test('the dashboard URL and copied link preserve panels and windows while langua
 	}
 	await page.setViewportSize({ width: 1200, height: 900 })
 	await clientCode(first).click()
+	await eventually(() => new URL(page.url()).searchParams.get('cp1') === '1', 'Client code is saved in the dashboard URL')
 	await languageChoice(first, 'TS').click()
 	await eventually(() => typeScriptChoice(second).isChecked(),
 		'TypeScript is shared between embedded clients')
@@ -664,14 +674,18 @@ test('the dashboard URL and copied link preserve panels and windows while langua
 	errorsIn(t, popup)
 	await seventh.getByRole('button', { name: 'Bring back here' }).waitFor()
 	assert.equal(await typeScriptChoice(popup).isChecked(), true)
+	await clientCode(popup).click()
+	await eventually(() => new URL(page.url()).searchParams.get('cp7') === '1',
+		'Client code opened in another window is saved too')
 	await share.click()
 	await page.getByText('Copied', { exact: true }).waitFor()
 	const copied = new URL(await page.evaluate(() => window.demoLink))
 	assert.equal(copied.searchParams.has('room'), false)
 	assert.match(copied.search, /&w7(?:&|$)/)
 	assert.deepEqual(Object.fromEntries(copied.searchParams), {
-		layout: 'stack', plugins: 'fields', s: '',
-		c1: '1', c2: '', c3: '', c4: '', c5: '', c6: '', w7: '', c8: ''
+		layout: 'stack', plugins: 'fields',
+		s: '', scp: '1',
+		c1: '1', cp1: '1', c2: '', c3: '', c4: '', c5: '', c6: '', w7: '', cp7: '1', c8: ''
 	})
 	const current = new URL(page.url())
 	assert.ok(current.searchParams.has('room'))
@@ -699,12 +713,24 @@ test('the dashboard URL and copied link preserve panels and windows while langua
 	assert.equal(await restored.locator('[data-plugin=focus]').isChecked(), false)
 	await eventually(() => typeScriptChoice(restored.frameLocator('iframe[title="Client 1"]')).isChecked(),
 		'The restored client uses the remembered language')
+	assert.equal(await restored.frameLocator('iframe[title="Client 1"]').locator('.code-example[open]').count(), 1)
 	const restoredEvent = restored.waitForEvent('popup')
 	await restored.getByRole('button', { name: 'Open saved windows' }).click()
 	const newWindow = await restoredEvent
 	errorsIn(t, newWindow)
 	assert.equal(new URL(newWindow.url()).searchParams.get('client'), 'Client 7')
 	await eventually(() => typeScriptChoice(newWindow).isChecked(), 'The restored window uses the remembered language')
+	assert.equal(await newWindow.locator('.code-example[open]').count(), 1)
+
+	await clientCode(restored.frameLocator('iframe[title="Client 1"]')).click()
+	await clientCode(newWindow).click()
+	await restored.getByRole('tab', { name: 'Server', exact: true }).click()
+	const restoredServer = restored.frameLocator('iframe[title="Server"]')
+	await restoredServer.locator('.code-example[open]').waitFor()
+	await restoredServer.locator('.code-example > summary').click()
+	await eventually(() => !sectionSettings(restored.url()).length, 'Returning to the defaults removes the parameters')
+	await restored.getByRole('button', { name: 'Copy demo link to clipboard' }).click()
+	assert.deepEqual(sectionSettings(await restored.evaluate(() => window.demoLink)), [])
 })
 
 test('the server panel can be moved to a window, returned, closed and reopened', async t => {
@@ -757,7 +783,7 @@ test('the code headers wrap at narrow widths and share the server and language p
 	assert.equal(await client.locator('#source-file').innerText(), 'index.html')
 	assert.equal(await server.evaluate(() => localStorage.getItem('programmingLanguage')), 'html')
 	await server.reload()
-	await server.locator('summary').click()
+	await server.locator('.code-example[open]').waitFor()
 	assert.equal(await server.getByRole('radio', { name: 'Express' }).isChecked(), true)
 	await server.getByRole('switch', { name: 'Show TypeScript' }).click()
 	await eventually(async () => (await client.locator('#source-file').innerText()) === 'client.ts',

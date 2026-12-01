@@ -207,11 +207,13 @@ with one tab per client. Closing a client with its cross or closing its window r
 Double-click or hold a cross to offer to close every client. The server view stays where it is. The browser's pop-up
 settings may require permission to open a separate window.
 
-The dashboard URL keeps the selected plugins and panel positions. **Copy demo link to clipboard** in the
+The dashboard URL keeps the selected plugins, panel positions and open code sections. **Copy demo link to clipboard** in the
 top-right corner shares these settings. `c1=1` places client 1 in the first panel, `c8=` leaves client 8 out
 of view and `w2` opens client 2 in a separate window. `s=4` places the server in the fourth panel and `ws`
 opens it in its own window. The link restores the clients listed in it. If the browser blocks
 restored pop-ups, select **Open saved windows**.
+The link includes `scp=1` when **Server code** is open and `cp1=1` when **Client code** for client 1 is open.
+Each client has its own `cp` parameter, using its number.
 Opening the copied link starts a new collaboration room with those settings.
 
 Select plugins independently in the dashboard's left-hand menu. The selection applies to its embedded and detached

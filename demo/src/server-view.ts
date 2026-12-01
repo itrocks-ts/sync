@@ -1,6 +1,7 @@
 import { copy }                 from './copy.js'
 import { element }              from './element.js'
 import './panel-focus.js'
+import { bindPanel }            from './panel-settings.js'
 import { readPreference }       from './preferences.js'
 import { watchPreference }      from './preferences.js'
 import { writePreference }      from './preferences.js'
@@ -12,9 +13,11 @@ import type { ServerAdapter }   from './server-code.js'
 import { serverCode }           from './server-code.js'
 
 const adapters     = element('.source-adapter')
-const params       = new URLSearchParams(location.search)
+const settings     = new URL(location.href)
+const params       = settings.searchParams
 const candidate    = params.get('candidate')
 const clientList   = element('#server-clients')
+const host         = (window.parent === window) ? window.opener : window.parent
 const language     = element('#source-language')
 const output       = element('#server-connections')
 const reason       = element('#server-reason')
@@ -25,6 +28,8 @@ const startCommand = element('#server-start')
 const state        = element('#server-state')
 let   currentCode  = ''
 let   latest: RuntimeSnapshot | undefined
+
+bindPanel(element<HTMLDetailsElement>('.code-example'), params, 'scp', () => reportSettings(false))
 
 function describe(runtime: RuntimeSnapshot, server: ServerRecord | undefined)
 {
@@ -102,6 +107,14 @@ async function refresh()
 	setTimeout(refresh, 1500)
 }
 
+function reportSettings(ready: boolean)
+{
+	if (location.href !== settings.href) {
+		history.replaceState(history.state, '', settings)
+	}
+	host?.postMessage({ type: 'demo-view', ready, url: settings.href }, location.origin)
+}
+
 function updateSource()
 {
 	const adapter = element<HTMLInputElement>('input:checked', adapters).value as ServerAdapter
@@ -152,5 +165,4 @@ readAdapter()
 updateSource()
 watchRuntime(renderRuntime)
 refresh()
-const host = (window.parent === window) ? window.opener : window.parent
-host?.postMessage({ type: 'demo-view', ready: true, url: location.href }, location.origin)
+reportSettings(true)

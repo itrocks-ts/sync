@@ -161,8 +161,7 @@ test('the dashboard shows separate clients and the server in tabs and a four-pan
 		async () => (await server.locator('#server-connections').innerText()).startsWith('3 connected clients'),
 		'The server reports the initial three clients even when their tabs are hidden'
 	)
-	assert.deepEqual(await server.getByRole('list', { name: 'Connected clients' }).locator('li').allTextContents(),
-		['Alex Morgan', 'Camille Laurent', 'Sam Rivera'])
+	assert.equal(await server.locator('#server-clients').textContent(), 'Alex Morgan, Camille Laurent, Sam Rivera')
 	assert.equal(await server.locator('#server-start').isVisible(), false)
 	await server.locator('summary').filter({ hasText: 'Server code' }).click()
 	const source   = server.locator('#source-code')
@@ -184,7 +183,7 @@ test('the dashboard shows separate clients and the server in tabs and a four-pan
 	await server.getByRole('radio', { name: 'Express' }).press('ArrowRight')
 	assert.equal(await server.getByRole('radio', { name: 'Standalone' }).isChecked(), true)
 	assert.match(await source.innerText(), /import type \{ ListenOptions \}/)
-	await server.locator('summary').click()
+	await server.locator('.code-example > summary').click()
 
 	await layoutChoice(page, 4).click()
 	await third.getByRole('form', { name: 'Supplies request' }).waitFor()
@@ -605,8 +604,7 @@ test('a client can move to another window and return while fresh dashboards stay
 	assert.equal(await empty.getAttribute('aria-pressed'), 'true')
 	await eventually(async () => (await server.locator('#server-connections').innerText()).startsWith('2 connected clients'),
 		'Closing the window disconnects the client')
-	assert.deepEqual(await server.getByRole('list', { name: 'Connected clients' }).locator('li').allTextContents(),
-		['Alex Morgan', 'Camille Laurent'])
+	assert.equal(await server.locator('#server-clients').textContent(), 'Alex Morgan, Camille Laurent')
 	await page.getByRole('button', { name: 'Add client' }).click()
 	await second.locator('#connection[data-status="connected"]').waitFor({ state: 'attached' })
 	assert.equal(await item(second).inputValue(), 'Heavyweight recycled paper')
@@ -634,20 +632,22 @@ test('the dashboard URL and copied link preserve panels, windows and open sectio
 	const first = page.frameLocator('iframe[title="Client 1"]')
 	const second = page.frameLocator('iframe[title="Client 2"]')
 	const server = page.frameLocator('iframe[title="Server"]')
-	const sectionSettings = url => [...new URL(url).searchParams].filter(([key]) => /^(?:scp|cp\d+)$/.test(key))
+	const sectionSettings = url => [...new URL(url).searchParams].filter(([key]) => /^(?:stp|scp|cp\d+)$/.test(key))
 	assert.equal(await page.getByRole('heading', { name: 'sync', exact: true }).getByRole('link').getAttribute('href'),
 		'https://www.npmjs.com/package/@itrocks/sync')
 	assert.equal(await page.locator('main.dashboard').evaluate(element => getComputedStyle(element).padding), '10px')
 	assert.equal(await page.getByRole('tablist').evaluate(element => getComputedStyle(element).gap), '0px')
 	assert.equal(await page.getByText('Edit a field in one client and check the others.').count(), 0)
 	assert.equal(await first.getByRole('button', { name: 'Copy demo link to clipboard' }).count(), 0)
+	await server.locator('#server-traffic[open]').waitFor()
 	assert.equal(await server.locator('.code-example[open]').count(), 0)
 	assert.deepEqual(sectionSettings(page.url()), [])
+	await server.locator('#server-traffic > summary').click()
 	await server.locator('.code-example > summary').click()
 	await eventually(() => {
 		const params = new URL(page.url()).searchParams
-		return params.get('scp') === '1'
-	}, 'Server code is saved in the dashboard URL')
+		return (params.get('stp') === '0') && (params.get('scp') === '1')
+	}, 'The two server sections are saved in the dashboard URL')
 	await layoutChoice(page, 2).click()
 	assert.equal(await page.getByRole('radio', { name: 'Stacked view' }).isChecked(), true)
 	for (const width of [1200, 390]) {
@@ -684,7 +684,7 @@ test('the dashboard URL and copied link preserve panels, windows and open sectio
 	assert.match(copied.search, /&w7(?:&|$)/)
 	assert.deepEqual(Object.fromEntries(copied.searchParams), {
 		layout: 'stack', plugins: 'fields',
-		s: '', scp: '1',
+		s: '', scp: '1', stp: '0',
 		c1: '1', cp1: '1', c2: '', c3: '', c4: '', c5: '', c6: '', w7: '', cp7: '1', c8: ''
 	})
 	const current = new URL(page.url())
@@ -727,7 +727,9 @@ test('the dashboard URL and copied link preserve panels, windows and open sectio
 	await restored.getByRole('tab', { name: 'Server', exact: true }).click()
 	const restoredServer = restored.frameLocator('iframe[title="Server"]')
 	await restoredServer.locator('.code-example[open]').waitFor()
+	assert.equal(await restoredServer.locator('#server-traffic[open]').count(), 0)
 	await restoredServer.locator('.code-example > summary').click()
+	await restoredServer.locator('#server-traffic > summary').click()
 	await eventually(() => !sectionSettings(restored.url()).length, 'Returning to the defaults removes the parameters')
 	await restored.getByRole('button', { name: 'Copy demo link to clipboard' }).click()
 	assert.deepEqual(sectionSettings(await restored.evaluate(() => window.demoLink)), [])
@@ -776,7 +778,7 @@ test('the code headers wrap at narrow widths and share the server and language p
 	errorsIn(t, client, server)
 	await Promise.all([client.goto(base + '/client.html'), server.goto(base + '/server-view.html')])
 	await client.locator('summary').click()
-	await server.locator('summary').click()
+	await server.locator('.code-example > summary').click()
 	await server.getByText('Express', { exact: true }).click()
 	assert.equal(await server.evaluate(() => localStorage.getItem('webServer')), 'express')
 	await languageChoice(client, 'HTML').click()
@@ -789,14 +791,14 @@ test('the code headers wrap at narrow widths and share the server and language p
 	await eventually(async () => (await client.locator('#source-file').innerText()) === 'client.ts',
 		'TypeScript is restored through the same-origin preference')
 	for (const page of [client, server]) {
-		const wide = await page.locator('details[open]').evaluate(details => {
+		const wide = await page.locator('.code-example[open]').evaluate(details => {
 			const box = selector => details.querySelector(selector).getBoundingClientRect().toJSON()
 			return [box('summary'), box('.source-file'), box('.source-actions'), box('#copy')]
 		})
 		assert.ok(wide[0].right < wide[1].left && wide[1].right < wide[2].left)
 		assert.ok(Math.abs(wide[2].right - wide[3].right) < 1)
 		await page.setViewportSize({ width: 390, height: 800 })
-		const narrow = await page.locator('details[open]').evaluate(details => {
+		const narrow = await page.locator('.code-example[open]').evaluate(details => {
 			const box = selector => details.querySelector(selector).getBoundingClientRect().toJSON()
 			return [box('summary'), box('.source-file'), box('.source-actions'), box('#copy')]
 		})
@@ -838,8 +840,8 @@ test('the server panel reports demo names only for the selected session', async 
 	errorsIn(t, page, guest)
 	await page.goto(url + '/demo/')
 	const room = new URL(page.url()).searchParams.get('room')
-	const list = page.frameLocator('iframe[title="Server"]').getByRole('list', { name: 'Connected clients' })
-	await list.getByText('Sam Rivera', { exact: true }).waitFor()
+	const list = page.frameLocator('iframe[title="Server"]').locator('#server-clients')
+	await list.filter({ hasText: 'Sam Rivera' }).waitFor()
 
 	const otherRoom = room.replace(/^./, digit => digit === '0' ? '1' : '0')
 	const client    = new URL('/client.html', url)
@@ -851,13 +853,13 @@ test('the server panel reports demo names only for the selected session', async 
 		const status = await page.request.get(url + '/server-status?room=' + otherRoom)
 		return (await status.json()).clients.includes(people['guest-100'])
 	}, 'The running server resolves the final catalogue name')
-	assert.equal(await list.getByText(people['guest-100'], { exact: true }).count(), 0)
+	assert.equal(await list.filter({ hasText: people['guest-100'] }).count(), 0)
 
 	client.searchParams.set('room', room)
 	await guest.goto(client.href)
-	await list.getByText(people['guest-100'], { exact: true }).waitFor()
+	await list.filter({ hasText: people['guest-100'] }).waitFor()
 	await guest.close()
-	await list.getByText(people['guest-100'], { exact: true }).waitFor({ state: 'detached' })
+	await list.filter({ hasText: people['guest-100'] }).waitFor({ state: 'detached' })
 })
 
 test('focus badges use the catalogue name when a running server reports Guest', async t => {

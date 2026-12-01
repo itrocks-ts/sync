@@ -90,7 +90,7 @@ body, h1, h2, p { margin: 0; }
 .demo-panels {
 	display: flex;
 	flex-direction: column;
-	gap: .65rem;
+	gap: 10px;
 	min-height: 0;
 	min-width: 0;
 }
@@ -103,10 +103,8 @@ body, h1, h2, p { margin: 0; }
 }
 
 .toolbar {
-	border-block-end: 1px solid var(--border);
 	flex-wrap: nowrap;
 	justify-content: space-between;
-	padding-block-end: .55rem;
 }
 
 button {

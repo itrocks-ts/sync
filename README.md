@@ -188,7 +188,14 @@ To start the demo launcher from the package root, run `npm run start:demo`.
 
 Open the printed URL, normally `http://127.0.0.1:3001/`. Three clients share a supplies request in the grid.
 Change its title in one client and check it in the others. The **Server** panel lists and counts the clients connected
-to the session. Open **Server code** and choose JS or TS with Fastify, Express or Standalone to see a runnable example.
+to the session. **Server traffic** starts open and shows messages moving between the server and up to six
+connected clients, selected by client number.
+It shows how many distinct changes the server has forwarded, how many WebSocket messages it has exchanged and how
+many transactions it still holds in memory for the room. The transmission counter includes the raw payload volume
+received and sent by the server. Each outgoing message and its payload count once per recipient.
+Select **Reset counters** to start a new count of forwarded changes, transmissions and bytes for the room.
+The memory counter shows the current journal size. The counters return to zero when the room's last client disconnects.
+Open **Server code** and choose JS or TS with Fastify, Express or Standalone to see a runnable example.
 
 To run the example on its own, copy **Server code** to `server.mjs` or `server.mts` and follow the commands in it.
 Copy **Client code** as `client.js`, or save the TS example as `client.ts` and compile it to `client.js`.
@@ -207,13 +214,13 @@ with one tab per client. Closing a client with its cross or closing its window r
 Double-click or hold a cross to offer to close every client. The server view stays where it is. The browser's pop-up
 settings may require permission to open a separate window.
 
-The dashboard URL keeps the selected plugins, panel positions and open code sections. **Copy demo link to clipboard** in the
+The dashboard URL keeps the selected plugins, panel positions and open sections. **Copy demo link to clipboard** in the
 top-right corner shares these settings. `c1=1` places client 1 in the first panel, `c8=` leaves client 8 out
 of view and `w2` opens client 2 in a separate window. `s=4` places the server in the fourth panel and `ws`
 opens it in its own window. The link restores the clients listed in it. If the browser blocks
 restored pop-ups, select **Open saved windows**.
-The link includes `scp=1` when **Server code** is open and `cp1=1` when **Client code** for client 1 is open.
-Each client has its own `cp` parameter, using its number.
+The link includes `stp=0` when **Server traffic** is closed, `scp=1` when **Server code** is open and
+`cp1=1` when **Client code** for client 1 is open. Each client has its own `cp` parameter, using its number.
 Opening the copied link starts a new collaboration room with those settings.
 
 Select plugins independently in the dashboard's left-hand menu. The selection applies to its embedded and detached
@@ -244,7 +251,7 @@ server's LAN address and share the full dashboard URL, including its session ide
 New visits without a session identifier start separate sessions. For an online demo, serve the page and the
 `/@itrocks/sync` WebSocket route through the same HTTPS origin. If a reverse proxy serves the demo, forward
 the `server-runtime` and `server-status` HTTP routes as well as the WebSocket upgrade to the Node dashboard
-listener. The demo uses sample participant identities.
+listener. Stream responses to `server-status?traffic=1` without buffering. The demo uses sample participant identities.
 
 See [test suites](docs/testing.md) for the fast regression checks, full matrix, visual checks and browser setup.
 

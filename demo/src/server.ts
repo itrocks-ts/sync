@@ -14,6 +14,7 @@ import { createStandaloneServer } from '../../dist/server/standalone.js'
 import { launchDemo }           from './launch.js'
 import { demoPerson }           from './people.js'
 import type { RuntimeSnapshot } from './runtime-state.js'
+import { DemoTraffic }          from './traffic-server.js'
 
 interface DemoServerOptions
 {
@@ -42,10 +43,11 @@ const assets = new Map([
 	['/node_modules/prismjs/prism.js', prism]
 ])
 for (const file of [
-	'client-code.js', 'client.html', 'copy.js', 'dashboard-settings.js', 'dashboard.css', 'dashboard.js', 'window-tabs.js',
+	'client-code.js', 'client.html', 'copy.js', 'dashboard-settings.js', 'dashboard.css', 'dashboard.js',
 	'demo.css', 'demo.js', 'element.js', 'example.html',
-	'panel-focus.js', 'panel-settings.js', 'people.js', 'plugin-options.js', 'preferences.js', 'runtime.js', 'server-code.js',
-	'server-view.html', 'server-view.js'
+	'panel-focus.js', 'panel-settings.js', 'people.js', 'plugin-options.js', 'preferences.js', 'runtime.js',
+	'server-code.js', 'server-view.html', 'server-view.js', 'traffic-diagram.js', 'traffic-view.js', 'traffic.js',
+	'window-tabs.js'
 ]) {
 	const path = resolve(dist, file)
 	assets.set('/' + file, path)
@@ -54,21 +56,45 @@ for (const file of [
 	assets.set('/dist/' + file, path)
 }
 
-function sendStatus(request: IncomingMessage, response: ServerResponse, data: unknown)
+function allowStatusOrigin(request: IncomingMessage, response: ServerResponse)
 {
 	const origin = request.headers.origin
 	if (origin && /^http:\/\/((?:[a-z0-9-]+\.)*localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/.test(origin)) {
 		response.setHeader('Access-Control-Allow-Origin', origin)
 	}
-	response.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Vary: 'Origin' })
+	response.setHeader('Vary', 'Origin')
+}
+
+function sendStatus(request: IncomingMessage, response: ServerResponse, data: unknown)
+{
+	allowStatusOrigin(request, response)
+	response.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' })
 		.end(request.method === 'HEAD' ? undefined : JSON.stringify(data))
 }
 
 export function createDemoServer({ runtime, separateWebSocket }: DemoServerOptions = {})
 {
-	const rooms = new Map<string, Map<Socket, string>>()
+	const rooms   = new Map<string, Map<Socket, string>>()
+	const traffic = new DemoTraffic()
 	const server = createServer(async (request, response) => {
-		const url = new URL(request.url ?? '/', 'http://localhost')
+		const url         = new URL(request.url ?? '/', 'http://localhost')
+		const room        = url.searchParams.get('room')
+		const status      = ['/server-status', '/demo/server-status'].includes(url.pathname)
+		const trafficMode = url.searchParams.get('traffic')
+		if (status && (trafficMode === 'reset')) {
+			allowStatusOrigin(request, response)
+			if (request.method !== 'POST') {
+				response.writeHead(405, { Allow: 'POST' }).end()
+				return
+			}
+			if (!room || !/^[a-f0-9]{32}$/.test(room)) {
+				response.writeHead(400).end()
+				return
+			}
+			traffic.resetCounters(room)
+			response.writeHead(204, { 'Cache-Control': 'no-store' }).end()
+			return
+		}
 		if ((request.method !== 'GET') && (request.method !== 'HEAD')) {
 			response.writeHead(405, { Allow: 'GET, HEAD' }).end()
 			return
@@ -82,8 +108,16 @@ export function createDemoServer({ runtime, separateWebSocket }: DemoServerOptio
 			return
 		}
 
-		if (['/server-status', '/demo/server-status'].includes(url.pathname)) {
-			const room    = url.searchParams.get('room')
+		if (status) {
+			if (trafficMode === '1') {
+				if (!room || !/^[a-f0-9]{32}$/.test(room)) {
+					response.writeHead(400).end()
+					return
+				}
+				allowStatusOrigin(request, response)
+				traffic.watch(room, request, response)
+				return
+			}
 			const clients = room ? [...(rooms.get(room)?.values() ?? [])] : []
 			sendStatus(request, response, { clients })
 			return
@@ -144,6 +178,8 @@ export function createDemoServer({ runtime, separateWebSocket }: DemoServerOptio
 			const name = demoPerson(id)
 			return name ? { id, name } : undefined
 		},
+		onJournal: (session, stored) => traffic.updateJournal(session, stored),
+		onTraffic: traffic.observe,
 		server: separateWebSocket ? undefined : server
 	})
 	const websocket = collaboration.server

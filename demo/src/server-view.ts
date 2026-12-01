@@ -11,6 +11,7 @@ import type { RuntimeSnapshot } from './runtime-state.js'
 import type { ServerRecord }    from './runtime-state.js'
 import type { ServerAdapter }   from './server-code.js'
 import { serverCode }           from './server-code.js'
+import { TrafficView }          from './traffic-view.js'
 
 const adapters     = element('.source-adapter')
 const settings     = new URL(location.href)
@@ -26,10 +27,13 @@ const source       = element('#source-code')
 const sourceFile   = element('#source-file')
 const startCommand = element('#server-start')
 const state        = element('#server-state')
+const trafficPanel = element<HTMLDetailsElement>('#server-traffic')
 let   currentCode  = ''
 let   latest: RuntimeSnapshot | undefined
 
 bindPanel(element<HTMLDetailsElement>('.code-example'), params, 'scp', () => reportSettings(false))
+bindPanel(trafficPanel, params, 'stp', () => reportSettings(false))
+const traffic = new TrafficView(trafficPanel, params.get('room'), candidate)
 
 function describe(runtime: RuntimeSnapshot, server: ServerRecord | undefined)
 {
@@ -46,6 +50,7 @@ function describe(runtime: RuntimeSnapshot, server: ServerRecord | undefined)
 function renderRuntime(runtime: RuntimeSnapshot)
 {
 	latest = runtime
+	traffic.setRuntime(runtime)
 	runtimeBox.hidden = !runtime.managed
 	if (!runtime.managed) return
 
@@ -71,8 +76,8 @@ function renderRuntime(runtime: RuntimeSnapshot)
 async function refresh()
 {
 	const unavailable = latest?.unavailable
-	let names: string[] = []
-	let text = 'Discovering the demo server…'
+	let clientNames = ''
+	let text        = 'Discovering the demo server…'
 	if (unavailable) {
 		text = 'Demo server unavailable.'
 	}
@@ -82,10 +87,11 @@ async function refresh()
 			url.searchParams.set('room', params.get('room') ?? '')
 			const response = await fetch(url, { signal: AbortSignal.timeout(1800) })
 			const { clients }: { clients: string[] } = await response.json()
-			names = clients.toSorted((first, second) => first.localeCompare(second))
+			const names = clients.toSorted((first, second) => first.localeCompare(second))
 			text = names.length
 				? names.length + ' connected ' + (names.length === 1 ? 'client' : 'clients')
-				: 'Waiting for clients…'
+				: 'No connected client'
+			clientNames = names.join(', ') || 'Waiting for clients'
 		}
 		catch {
 			text = 'Connection status unavailable'
@@ -95,15 +101,10 @@ async function refresh()
 		output.textContent = text
 	}
 	startCommand.hidden = !unavailable
-	if ((clientList.children.length !== names.length)
-		|| names.some((name, index) => clientList.children[index].textContent !== name)) {
-		clientList.replaceChildren(...names.map(name => {
-			const item = document.createElement('li')
-			item.textContent = name
-			return item
-		}))
+	if (clientList.textContent !== clientNames) {
+		clientList.textContent = clientNames
 	}
-	clientList.hidden = !names.length
+	clientList.hidden = !clientNames
 	setTimeout(refresh, 1500)
 }
 

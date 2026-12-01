@@ -18,6 +18,8 @@ import type { Transactions }  from './transactions.js'
 
 type Awaitable<T> = T | Promise<T>
 
+export type JournalObserver = (session: string, stored: number) => void
+
 export interface SessionAccess<Request>
 {
 	request: Request
@@ -29,6 +31,7 @@ export interface SyncOptions<Request>
 {
 	authorizeSession?(access: SessionAccess<Request>): Awaitable<boolean>
 	getUser(request: Request): Awaitable<User | null | undefined>
+	onJournal?: JournalObserver
 	replaySecret?: ReplaySecret
 }
 

@@ -100,8 +100,10 @@ let   mode = saved.layout
 
 const serverURL = new URL('./server-view.html', import.meta.url)
 serverURL.searchParams.set('room', room)
-if (settings.searchParams.get('scp') === '1') {
-	serverURL.searchParams.set('scp', '1')
+for (const [key, value] of [['scp', '1'], ['stp', '0']]) {
+	if (settings.searchParams.get(key) === value) {
+		serverURL.searchParams.set(key, value)
+	}
 }
 const candidate = settings.searchParams.get('candidate')
 if (candidate) {
@@ -599,6 +601,7 @@ function writeLayout(url: URL)
 		const query = view.url.searchParams
 		if (id === 'server') {
 			setPanelQuery(url.searchParams, 'scp', query.get('scp') === '1' ? '1' : null)
+			setPanelQuery(url.searchParams, 'stp', query.get('stp') === '0' ? '0' : null)
 		}
 		else {
 			setPanelQuery(url.searchParams, 'cp' + suffix, query.get('cp') === '1' ? '1' : null)

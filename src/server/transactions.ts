@@ -6,6 +6,7 @@ import { acknowledge }         from './acknowledgments.js'
 import { broadcast }           from './broadcast.js'
 import type { Connection }     from './connection.js'
 import type { Receipts }       from './receipts.js'
+import type { JournalObserver } from './server.js'
 import type { Session }        from './sessions.js'
 
 type Push = Extract<ClientMessage, { type: 'push' }>
@@ -13,7 +14,7 @@ type Push = Extract<ClientMessage, { type: 'push' }>
 export class Transactions
 {
 
-	constructor(private readonly receipts: Receipts) {}
+	constructor(private readonly receipts: Receipts, private readonly onJournal?: JournalObserver) {}
 
 	push(session: Session, connection: Connection, user: User, { detached, transactions }: Push)
 	{
@@ -42,6 +43,9 @@ export class Transactions
 
 		for (const transaction of recovered.concat(live)) {
 			session.journal.add(transaction)
+		}
+		if (live.length || recovered.length) {
+			this.onJournal?.(session.id, session.journal.size)
 		}
 		if (accepted.size) {
 			if (detached) {

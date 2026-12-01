@@ -7,6 +7,11 @@ export class Journal
 
 	private readonly transactions = new JournalEntries()
 
+	get size()
+	{
+		return this.transactions.size
+	}
+
 	add(transaction: Transaction)
 	{
 		this.transactions.add(transaction)

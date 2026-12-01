@@ -1,5 +1,6 @@
 import { Journal }           from './journal.js'
 import type { Participants } from './participants.js'
+import type { JournalObserver } from './server.js'
 
 export interface Session
 {
@@ -17,10 +18,13 @@ export class Sessions
 
 	private readonly sessions = new Map<string, Session>()
 
+	constructor(private readonly onJournal?: JournalObserver) {}
+
 	clear()
 	{
 		for (const session of this.sessions.values()) {
 			clearTimeout(session.eviction)
+			this.onJournal?.(session.id, 0)
 		}
 		this.sessions.clear()
 	}
@@ -56,6 +60,7 @@ export class Sessions
 		}
 		else if (!session.eviction) {
 			this.sessions.delete(session.id)
+			this.onJournal?.(session.id, 0)
 		}
 	}
 

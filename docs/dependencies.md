@@ -80,6 +80,16 @@ For a ready-to-use HTML form and static asset server, run the
 With an HTTPS server, use the same `sync({ server, getUser })` call with the Node HTTPS instance.
 The returned `close()` removes the sync route and closes its connections.
 
+The optional `onTraffic(request, event, origin?, message?, bytes?)` callback observes WebSocket upgrades, closures, incoming
+messages and outgoing messages (`connect`, `disconnect`, `incoming` and `outgoing`). Each incoming message has an
+origin with its identifier and upgrade request. Outgoing messages carry the origin that triggered them, including
+when the server broadcasts to other clients. Incoming and outgoing events include the payload size in bytes.
+For text messages, the callback also receives the message as a string.
+This option is also available on the standalone and Express adapters.
+
+The optional `onJournal(session, stored)` callback is available on all server adapters. It reports the
+size of the session journal after a batch is processed and reports zero when the server discards the journal.
+
 ## Fastify
 
 Install `@itrocks/sync fastify @fastify/websocket`. The adapter registers its own WebSocket route before

@@ -17,7 +17,7 @@
 npm install
 npm run build
 npm start</code></pre>
-			<ul id="server-clients" aria-label="Connected clients" hidden></ul>
+			<p id="server-clients" hidden></p>
 			<section id="server-runtime" aria-labelledby="runtime-title" hidden>
 				<header>
 					<h2 id="runtime-title">Demo server status</h2>
@@ -26,6 +26,104 @@ npm start</code></pre>
 				<p id="server-reason" hidden></p>
 			</section>
 		</section>
+		<details id="server-traffic" class="configuration" open>
+			<summary><h2>Server traffic</h2></summary>
+			<button id="traffic-reset" type="button" disabled hidden>Reset counters</button>
+			<p id="traffic-reset-status" role="status"></p>
+			<dl id="server-statistics" aria-label="Server traffic statistics" hidden>
+				<div><dt>Changes forwarded</dt><dd id="changes-forwarded">0</dd></div>
+				<div>
+					<dt>WebSocket transmissions</dt>
+					<dd><span id="transmissions-total">0</span><span id="transmissions-volume"
+						title="Raw payload received and sent by the server"> / 0 Ko</span></dd>
+				</div>
+				<div><dt>Transactions in memory</dt><dd id="transactions-stored">0</dd></div>
+			</dl>
+			<p id="traffic-status" role="status"></p>
+			<div class="traffic-content">
+				<svg class="traffic-diagram" viewBox="0 0 560 440" role="img" aria-labelledby="traffic-diagram-title"
+					aria-describedby="traffic-count">
+					<title id="traffic-diagram-title">WebSocket server and connected clients</title>
+					<defs>
+						<marker id="traffic-arrow-incoming" markerWidth="7" markerHeight="7" refX="7" refY="3.5"
+							markerUnits="userSpaceOnUse" orient="auto" viewBox="0 0 7 7">
+							<path class="incoming" d="M0 0 L7 3.5 L0 7 Z"/>
+						</marker>
+						<marker id="traffic-arrow-outgoing" markerWidth="7" markerHeight="7" refX="7" refY="3.5"
+							markerUnits="userSpaceOnUse" orient="auto" viewBox="0 0 7 7">
+							<path class="outgoing" d="M0 0 L7 3.5 L0 7 Z"/>
+						</marker>
+						<symbol id="traffic-icon-ack" viewBox="0 0 20 20">
+							<rect x="2.5" y="8.5" width="3.5" height="8" rx="1" fill="currentColor"/>
+							<path fill="currentColor"
+								d="M7.5 16.5h7.2a2 2 0 0 0 2-1.6l1-5a1.8 1.8 0 0 0-1.8-2.1h-3.5l.6-2.9
+									a1.8 1.8 0 0 0-3.4-1L7.5 8.6Z"/>
+						</symbol>
+						<symbol id="traffic-icon-denied" viewBox="0 0 20 20">
+							<path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"
+								d="m5 5 10 10M15 5 5 15"/>
+						</symbol>
+						<symbol id="traffic-icon-heartbeat" viewBox="0 0 20 20">
+							<path fill="currentColor"
+								d="M10 17 3.6 10.6C-.2 6.8 5.3 1.3 9.1 5.1l.9.9.9-.9c3.8-3.8 9.3 1.7 5.5 5.5Z"/>
+						</symbol>
+						<symbol id="traffic-icon-hello" viewBox="0 0 20 20">
+							<path fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"
+								d="M18 10.3a5 5 0 0 1-.7 3M5.2 4.1A4.9 4.9 0 0 0 2.4 8"/>
+							<path fill="currentColor"
+								d="M7.5 11 4.9 8.3a.9.9 0 0 1 1.3-1.2l2.2 2.2-1.7-4.6a.9.9 0 0 1 1.7-.6l1.8 4.7
+								-.3-5.3a.9.9 0 0 1 1.8-.1l.4 5.5.7-4.1a.9.9 0 0 1 1.8.3l-.9 6.3.8-.8a1.1 1.1 0 0 1
+								1.6 1.5l-2.6 3.2a4.6 4.6 0 0 1-7.2-.2l-2.6-3a1 1 0 0 1 1.5-1.3Z"/>
+						</symbol>
+						<symbol id="traffic-icon-history" viewBox="0 0 20 20">
+							<rect x="8" y="3" width="9" height="9" rx="1" fill="#dbe8f6" stroke="currentColor"/>
+							<rect x="5.25" y="5.75" width="9" height="9" rx="1" fill="#a5c5e8" stroke="currentColor"/>
+							<rect x="2.5" y="8.5" width="9" height="9" rx="1" fill="currentColor"/>
+						</symbol>
+						<symbol id="traffic-icon-join" viewBox="0 0 20 20">
+							<rect x="9" y="3" width="8" height="14" fill="white"/>
+							<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+								stroke-linejoin="round" d="M9 5V3h8v14H9v-2m-6-5h10m-3-3 3 3-3 3"/>
+						</symbol>
+						<symbol id="traffic-icon-leave" viewBox="0 0 20 20">
+							<rect x="3" y="3" width="8" height="14" fill="white"/>
+							<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+								stroke-linejoin="round" d="M11 5V3H3v14h8v-2M7 10h10m-3-3 3 3-3 3"/>
+						</symbol>
+						<symbol id="traffic-icon-presence" viewBox="0 0 20 20">
+							<circle cx="7" cy="6.1" r="2.3" fill="currentColor"/>
+							<circle cx="14" cy="6.6" r="1.8" fill="currentColor"/>
+							<path fill="currentColor"
+								d="M2.3 15v-1a4.7 4.7 0 0 1 9.4 0v1Zm10.9 0v-1a6.3 6.3 0 0 0-1.2-3.6
+								3.9 3.9 0 0 1 5.7 3.5V15Z"/>
+						</symbol>
+						<symbol id="traffic-icon-text" viewBox="0 0 20 20">
+							<path fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"
+								d="M10 5.8v8.4M4.6 3.6h2q1 0 1.4 1m7.4-1h-2q-1 0-1.4 1
+								M4.6 16.4h2q1 0 1.4-1m7.4 1h-2q-1 0-1.4-1"/>
+						</symbol>
+						<symbol id="traffic-icon-transaction" viewBox="0 0 20 20">
+							<rect x="4" y="4" width="12" height="12" rx="1" fill="currentColor"/>
+						</symbol>
+						<symbol id="traffic-icon-unknown" viewBox="0 0 20 20">
+							<rect x="3" y="5" width="14" height="10" rx="1.5" fill="white" stroke="currentColor" stroke-width="1.5"/>
+							<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"
+								d="m3.7 6.2 6.3 5.1 6.3-5.1"/>
+						</symbol>
+					</defs>
+					<g id="traffic-clients"></g>
+					<g class="traffic-server" transform="translate(280 210)">
+						<rect x="-49" y="-27" width="98" height="54" rx="12"/>
+						<text text-anchor="middle" dominant-baseline="central">Server</text>
+					</g>
+					<text id="traffic-count" x="280" y="426" text-anchor="middle"></text>
+				</svg>
+				<aside class="traffic-key" aria-labelledby="traffic-key-title">
+					<h3 id="traffic-key-title">Messages</h3>
+					<ul id="traffic-key"></ul>
+				</aside>
+			</div>
+		</details>
 		<details class="configuration code-example">
 			<summary><h2 id="source-title">Server code</h2></summary>
 			<div class="source">

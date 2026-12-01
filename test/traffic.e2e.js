@@ -1,0 +1,389 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+import { WebSocket } from 'ws'
+import { errorsIn, eventually, openBrowser, serveDemo } from './browser-helpers.js'
+
+async function captureMotion(page, name, arrival)
+{
+	await page.evaluate(({ name, arrival }) => {
+		const server = document.querySelector('.traffic-server')
+		const nodes = () => [...document.querySelectorAll('.traffic-client')]
+		const client = nodes().find(node => node.textContent === name)
+		const route = client.closest('[data-client]')
+		const path = route.querySelector('.traffic-link.incoming')
+		const outgoing = route.querySelector('.traffic-link.outgoing')
+		const origin = server.getCTM()
+		const initial = client.getCTM()
+		const clientFrame = client.querySelector('rect')
+		const serverFrame = server.querySelector('rect')
+
+		function gap(link, at, frame)
+		{
+			const point = link.getPointAtLength(at).matrixTransform(link.getCTM())
+				.matrixTransform(frame.getCTM().inverse())
+			const left = frame.x.baseVal.value
+			const top = frame.y.baseVal.value
+			const radius = frame.rx.baseVal.value
+			const right = left + frame.width.baseVal.value
+			const bottom = top + frame.height.baseVal.value
+			const style = getComputedStyle(frame)
+			const border = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth) / 2
+			const x = Math.max(0, left + radius - point.x, point.x - right + radius)
+			const y = Math.max(0, top + radius - point.y, point.y - bottom + radius)
+			return Math.hypot(x, y) - radius - border
+		}
+
+		window.trafficMotion = []
+		function record()
+		{
+			if (!window.trafficMotion) return
+			const { e: x, f: y } = client.getCTM()
+			const glyph = route.querySelector('.traffic-packet.incoming[data-kind="ping"] use')
+			let iconDistance
+			if (glyph) {
+				const box = glyph.getBBox()
+				const start = path.getPointAtLength(0).matrixTransform(path.getCTM())
+				const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getCTM())
+				const icon = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(glyph.getCTM())
+				const dx = end.x - start.x
+				const dy = end.y - start.y
+				const projection = (dx * (icon.x - start.x) + dy * (icon.y - start.y)) / (dx * dx + dy * dy)
+				const at = Math.max(0, Math.min(1, projection))
+				iconDistance = Math.hypot(icon.x - start.x - at * dx, icon.y - start.y - at * dy)
+			}
+			window.trafficMotion.push({
+				arrived: nodes().some(node => node.textContent === arrival),
+				gaps: [
+					gap(path, 0, clientFrame),
+					gap(path, path.getTotalLength(), serverFrame),
+					gap(outgoing, 0, serverFrame),
+					gap(outgoing, outgoing.getTotalLength(), clientFrame)
+				],
+				iconDistance,
+				radius: Math.hypot(x - origin.e, y - origin.f),
+				time: performance.now(),
+				travel: Math.hypot(x - initial.e, y - initial.f)
+			})
+			requestAnimationFrame(record)
+		}
+		record()
+	}, { name, arrival })
+}
+
+async function connect(t, base, room, person, countBytes)
+{
+	const url = new URL(base.replace(/^http/, 'ws') + '/@itrocks/sync')
+	url.searchParams.set('person', person)
+	url.searchParams.set('room', room)
+	const socket = new WebSocket(url)
+	if (countBytes) {
+		const send = socket.send.bind(socket)
+		socket.send = (data, ...options) => {
+			countBytes(Buffer.byteLength(data))
+			return send(data, ...options)
+		}
+	}
+	t.after(() => socket.terminate())
+	await new Promise((resolve, reject) => {
+		socket.once('error', reject)
+		socket.once('close', () => reject(new Error('Client ' + person + ' closed before joining')))
+		socket.on('message', data => {
+			countBytes?.(data.byteLength)
+			const { type } = JSON.parse(data)
+			if (type === 'hello') {
+				socket.send(JSON.stringify({ known: [], session: 'demo:' + room, type: 'join' }))
+			}
+			if (type === 'history') resolve()
+		})
+	})
+	return socket
+}
+
+async function circle(chart, count)
+{
+	const spacing = await chart.evaluate(svg => {
+		const center = svg.querySelector('.traffic-server').getCTM()
+		const points = [...svg.querySelectorAll('.traffic-client')].map(node => {
+			const position = node.getCTM()
+			const x = position.e - center.e
+			const y = position.f - center.f
+			return { angle: Math.atan2(y, x), radius: Math.hypot(x, y) }
+		}).sort((first, second) => first.angle - second.angle)
+		return points.map(({ angle, radius }, index) => {
+			const next = points[(index + 1) % points.length].angle
+			return { gap: ((next - angle) + 2 * Math.PI) % (2 * Math.PI), radius }
+		})
+	})
+	assert.equal(spacing.length, count)
+	for (const { gap, radius } of spacing) {
+		assert.ok(Math.abs(radius - spacing[0].radius) < .1, 'All clients sit on the same circle')
+		assert.ok(Math.abs(gap - 2 * Math.PI / count) < .01, 'Clients are evenly spaced around the server')
+	}
+}
+
+function push(socket, room, id, timestamp, value = id)
+{
+	const data = { address: { field: 'title' }, value }
+	socket.send(JSON.stringify({
+		session: 'demo:' + room,
+		transactions: [{ client: 'test', data, id, timestamp, type: 'field' }],
+		type: 'push'
+	}))
+}
+
+test('the server shows live room statistics and sequences traffic and connection animations', async t => {
+	const browser = await openBrowser(t)
+	const base = await serveDemo(t)
+	const room = randomUUID().replaceAll('-', '')
+	const otherRoom = randomUUID().replaceAll('-', '')
+	const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+	errorsIn(t, page)
+	await page.addInitScript(() => {
+		window.EventSource = class extends EventSource {
+			constructor(...options) {
+				super(...options)
+				window.trafficStream = this
+			}
+		}
+		const animate = Element.prototype.animate
+		window.trafficAnimations = []
+		Element.prototype.animate = function (frames, options) {
+			const animation = animate.call(this, frames, options)
+			if (this.closest('#traffic-clients')) {
+				const entry = {
+					colour: getComputedStyle(this).color,
+					icon: this.querySelector('use')?.getAttribute('href'),
+					kind: this.parentElement.matches('clipPath')
+						? this.parentElement.id.split('-').at(-1)
+						: this.getAttribute('class'),
+					message: this.getAttribute('data-kind'),
+					...animation.effect.getTiming(),
+					start: performance.now()
+				}
+				window.trafficAnimations.push(entry)
+				void animation.finished.then(() => { entry.finish = performance.now() }, () => {})
+			}
+			return animation
+		}
+	})
+	await page.goto(base + '/server-view.html?room=' + room + '&stp=0')
+	const duration = await page.evaluate(() => import('/traffic-diagram.js').then(module => module.trafficDuration))
+	const half     = duration / 2
+	page.setDefaultTimeout(Math.max(10000, 4 * duration))
+
+	const counters = page.locator('#server-traffic #server-statistics')
+	const statistics = () => counters.locator('#changes-forwarded, #transmissions-total, #transactions-stored')
+		.allTextContents()
+	const animations = () => page.evaluate(() => window.trafficAnimations.splice(0))
+	const volume = counters.locator('#transmissions-volume')
+	let payloadBytes = 0
+	const countBytes = size => { payloadBytes += size }
+	const matchesVolume = async () => {
+		const size = await volume.textContent()
+		const units = payloadBytes >= 1_000_000 ? 'Mo' : 'Ko'
+		const scaled = payloadBytes / (units === 'Mo' ? 1_000_000 : 1000)
+		return size === ' / ' + scaled.toLocaleString('en', { maximumFractionDigits: 2 }) + ' ' + units
+	}
+	await eventually(async () => (await statistics()).join() === '0,0,0', 'The room starts with empty server statistics')
+	assert.equal(await counters.isVisible(), false)
+	assert.equal(await volume.textContent(), ' / 0 Ko')
+	await page.waitForFunction(() => window.trafficStream?.readyState === EventSource.OPEN)
+	const fallback = await page.evaluate(() => {
+		window.trafficStream.dispatchEvent(new MessageEvent('statistics', { data: '{"transmissions":0,"stored":0}' }))
+		return [
+			document.querySelector('#changes-forwarded').textContent,
+			document.querySelector('#transmissions-volume').textContent
+		]
+	})
+	assert.deepEqual(fallback, ['0', ' / 0 Ko'])
+	await page.getByText('No connected client', { exact: true }).waitFor()
+	assert.equal(await page.locator('#server-clients').textContent(), 'Waiting for clients')
+	const connectionPanel = page.locator('section[aria-labelledby="connection-title"]')
+	const emptyHeight = (await connectionPanel.boundingBox()).height
+	const first = await connect(t, base, room, 'alex', countBytes)
+	await eventually(async () => (await statistics()).join() === '0,4,0', 'Traffic is counted with the diagram closed')
+	await eventually(matchesVolume, 'The volume includes received and sent bytes')
+	await page.getByText('1 connected client', { exact: true }).waitFor()
+	assert.equal((await connectionPanel.boundingBox()).height, emptyHeight)
+	const toggle = page.getByText('Server traffic', { exact: true })
+	await toggle.click()
+	assert.equal(await counters.isVisible(), true)
+	const chart = page.getByRole('img', { name: 'WebSocket server and connected clients' })
+	await chart.getByText('Alex Morgan').waitFor()
+	assert.equal(await page.locator('#traffic-key li').count(), 14)
+	assert.equal(await chart.locator('#traffic-count').textContent(), '')
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+	assert.deepEqual(await animations(), [])
+
+	await captureMotion(page, 'Alex Morgan', 'Sam Rivera')
+	const second = await connect(t, base, room, 'sam', countBytes)
+	await page.waitForFunction(() => window.trafficMotion.some(frame => frame.travel > 2))
+	first.send(JSON.stringify({ sent: 1, type: 'ping' }))
+	await chart.getByText('Sam Rivera').waitFor()
+	const motion = await page.evaluate(() => {
+		const result = window.trafficMotion
+		window.trafficMotion = undefined
+		return result
+	})
+	const arrival = motion.find(frame => frame.arrived)
+	const during = motion.filter(frame => !frame.arrived && frame.travel > 2)
+	assert.ok(during.length >= 2, 'The existing client moves before the arrival')
+	const sampledDuration = (arrival ?? motion.at(-1)).time - during[0].time
+	assert.ok(sampledDuration >= .75 * duration, 'Repositioning lasts for the configured duration')
+	for (const frame of during) {
+		assert.ok(Math.abs(frame.radius - motion[0].radius) < .1, 'Repositioning follows a circle')
+	}
+	assert.ok(motion.every(frame => frame.gaps.every(gap => Math.abs(gap - 8) < .02)),
+		'Both ends of each arrow keep the same gap from their frames throughout the motion')
+	const flying = during.filter(frame => frame.iconDistance !== undefined)
+	assert.ok(flying.length >= 2, 'A packet remains visible during the repositioning')
+	assert.ok(flying.every(frame => frame.iconDistance < 3), 'The packet follows the same repositioning as its arrow')
+	await circle(chart, 2)
+	await eventually(async () => (await statistics()).join() === '0,11,0', 'Presence, ping and pong are counted')
+	const getAnimations = () => page.evaluate(() => window.trafficAnimations)
+	await page.waitForFunction(() => {
+		const current = window.trafficAnimations
+		return (current.filter(event => event.message).length === 7) && current.every(event => event.finish)
+	})
+	const entry = await animations()
+	assert.deepEqual(entry.filter(event => ['traffic-client', 'incoming', 'outgoing'].includes(event.kind))
+		.map(event => [event.kind, event.delay, event.duration]), [
+		['traffic-client', 0, half], ['incoming', 0, half], ['outgoing', half, half]
+	])
+	const hello = entry.find(event => event.message === 'hello')
+	const join = entry.find(event => event.message === 'join')
+	assert.ok(hello.start <= join.start, 'The hello is independent of the later join')
+	for (const [message, icon] of [
+		['hello', 'hello'],
+		['history', 'history'],
+		['join', 'join'],
+		['ping', 'heartbeat'],
+		['pong', 'heartbeat'],
+		['presence', 'presence']
+	]) {
+		assert.equal(entry.find(event => event.message === message).icon, '#traffic-icon-' + icon)
+	}
+
+	push(first, room, 'first', 1)
+	await eventually(async () => (await statistics()).join() === '1,14,1', 'Push, ack and broadcast are counted')
+	await page.waitForFunction(() => {
+		const current = window.trafficAnimations
+		return (current.length === 3) && current.every(event => event.finish)
+	})
+	const [upload, ...downloads] = await animations()
+	assert.equal(upload.kind, 'traffic-packet incoming')
+	assert.equal(upload.message, 'push')
+	assert.equal(upload.icon, '#traffic-icon-transaction')
+	const alexNode = chart.locator('.traffic-client').filter({ hasText: 'Alex Morgan' })
+	const alexColour = await alexNode.locator('rect').evaluate(node => getComputedStyle(node).stroke)
+	assert.equal(upload.colour, alexColour)
+	for (const download of downloads) {
+		assert.equal(download.kind, 'traffic-packet outgoing')
+		assert.ok(download.start >= upload.finish)
+	}
+	const broadcast = downloads.find(event => event.message === 'transactions')
+	assert.equal(broadcast.icon, upload.icon)
+	assert.equal(broadcast.colour, alexColour)
+	assert.equal(downloads.find(event => event.message === 'ack').icon, '#traffic-icon-ack')
+	assert.ok(downloads[1].start < downloads[0].finish, 'The ack and broadcast can run together')
+	assert.ok([upload, ...downloads].every(event => event.duration === duration))
+
+	push(first, room, 'first', 1)
+	await eventually(async () => (await statistics()).join() === '1,16,1', 'A duplicate still has a push and an ack')
+	push(first, room, 'later', 2)
+	await eventually(async () => (await statistics()).join() === '2,19,1', 'Only the latest field value stays in memory')
+	const outsider = await connect(t, base, otherRoom, 'camille')
+	push(outsider, otherRoom, 'other', 3)
+	const otherView = await browser.newPage()
+	errorsIn(t, otherView)
+	await otherView.goto(base + '/server-view.html?room=' + otherRoom)
+	await otherView.locator('#transactions-stored').filter({ hasText: '1' }).waitFor()
+	assert.equal(await otherView.locator('#changes-forwarded').textContent(), '0')
+	const otherCounters = await otherView.locator('#server-statistics dd').allTextContents()
+	assert.deepEqual(await statistics(), ['2', '19', '1'])
+	await eventually(matchesVolume, 'Other rooms do not contribute to the volume')
+	assert.equal(await chart.getByText('Camille Laurent').count(), 0)
+
+	const extras = []
+	for (const person of ['guest-7', 'jo', 'guest-6', 'camille', 'robin']) {
+		extras.push(await connect(t, base, room, person, countBytes))
+	}
+	await chart.getByText('Showing 6 of 7 connected clients').waitFor()
+	await chart.getByText('Robin Park').waitFor()
+	await chart.getByText('Élias Vasseur').waitFor({ state: 'detached' })
+	await circle(chart, 6)
+	const seventh = extras[0]
+	seventh.send(JSON.stringify({ sent: 1, type: 'ping' }))
+	await eventually(async () => (await statistics()).join() === '2,61,1', 'Hidden clients still count in room traffic')
+
+	const sam = chart.locator('.traffic-client').filter({ hasText: 'Sam Rivera' })
+	const alex = chart.getByText('Alex Morgan')
+	const samBefore = await sam.getAttribute('transform')
+	first.close()
+	await page.waitForFunction(() => [...document.querySelectorAll('.traffic-client')].some(node =>
+		(node.textContent === 'Alex Morgan') && (Number(getComputedStyle(node).opacity) < .9)))
+	assert.equal(await sam.getAttribute('transform'), samBefore, 'The other clients wait for the removal')
+	await alex.waitFor({ state: 'detached' })
+	await chart.getByText('Élias Vasseur').waitFor()
+	await circle(chart, 6)
+	const departure = (await animations()).find(event => event.kind === 'exit')
+	assert.equal(departure.duration, duration)
+
+	for (const message of [
+		{ type: 'focus', field: 'title' },
+		{ type: 'cursor', position: { field: 'title', offset: 1 } },
+		{ type: 'range', selection: { field: 'title', ranges: [{ start: 1, end: 3 }] } },
+		{ type: 'join', session: 'demo:' + otherRoom, known: [] },
+		{ type: 'leave' }
+	]) {
+		second.send(JSON.stringify({ session: 'demo:' + room, ...message }))
+	}
+	await eventually(async () => (await getAnimations()).some(event => event.message === 'denied'),
+		'The server indicates a denied join')
+	const messages = await animations()
+	for (const [message, icon] of [
+		['cursor', 'text'], ['denied', 'denied'], ['focus', 'text'], ['leave', 'leave'], ['range', 'text']
+	]) {
+		assert.equal(messages.find(event => event.message === message).icon, '#traffic-icon-' + icon)
+	}
+	assert.equal(await sam.isVisible(), true, 'Leaving a session does not close the WebSocket')
+	const returning = await connect(t, base, room, 'alex', countBytes)
+	second.close()
+	await sam.waitFor({ state: 'detached' })
+	await chart.getByText('Alex Morgan').waitFor()
+	await chart.getByText('Élias Vasseur').waitFor()
+	assert.deepEqual((await chart.locator('.traffic-client').allTextContents()).sort(), [
+		'Alex Morgan', 'Camille Laurent', 'Jo Silva', 'Nora Benamar', 'Robin Park', 'Élias Vasseur'
+	])
+	assert.equal(await chart.locator('#traffic-count').textContent(), '')
+	returning.send(Buffer.alloc(1024))
+	await eventually(matchesVolume, 'Raw binary frame payloads count towards the volume')
+	push(returning, room, 'large', 4, 'é'.repeat(90_000))
+	await counters.locator('#changes-forwarded').filter({ hasText: '3' }).waitFor()
+	await volume.filter({ hasText: /Mo$/ }).waitFor()
+	await eventually(matchesVolume, 'The volume uses bytes for multibyte text and adds each recipient')
+	assert.equal(await counters.locator('#changes-forwarded').textContent(), '3')
+
+	const reset = page.getByRole('button', { name: 'Reset counters' })
+	assert.ok((await reset.boundingBox()).x > (await toggle.boundingBox()).x)
+	await reset.click()
+	await eventually(async () => (await statistics()).join() === '0,0,1',
+		'The reset clears accumulated counters while the journal remains available')
+	assert.equal(await volume.textContent(), ' / 0 Ko')
+	assert.deepEqual(await otherView.locator('#server-statistics dd').allTextContents(), otherCounters)
+	await otherView.close()
+	push(returning, room, 'after-reset', 5)
+	await eventually(async () => (await statistics()).join() === '1,7,1', 'New changes count again after the reset')
+
+	returning.close()
+	for (const extra of extras) extra.close()
+	await eventually(async () => (await statistics()).join() === '0,0,0', 'The last disconnect clears the counters')
+	assert.equal(await volume.textContent(), ' / 0 Ko')
+	await page.getByText('No connected client', { exact: true }).waitFor()
+	assert.equal(await page.locator('#server-clients').textContent(), 'Waiting for clients')
+	assert.equal(await page.locator('#server-traffic').getByText('Waiting for clients').count(), 0)
+	await toggle.click()
+	assert.equal(await chart.isVisible(), false)
+	assert.equal(await counters.isVisible(), false)
+})

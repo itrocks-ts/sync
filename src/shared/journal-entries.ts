@@ -9,6 +9,11 @@ export class JournalEntries
 	private readonly entries = new Map<string, Transaction>()
 	private readonly fields  = new Map<string, Transaction>()
 
+	get size()
+	{
+		return this.entries.size
+	}
+
 	add(transaction: Transaction): boolean
 	{
 		if (this.entries.has(transaction.id)) return false

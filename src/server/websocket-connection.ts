@@ -2,9 +2,18 @@ import { WebSocket }       from 'ws'
 
 import type { SyncServer } from './server.js'
 
+export interface SocketTraffic
+{
+	disconnect(forward: () => void): void
+	receive(message: string | undefined, bytes: number, forward: (message: string) => void): void
+	send(message: string): void
+}
+
 const heartbeatInterval = 30_000
 
-export function connectWebSocket<Request>(server: SyncServer<Request>, socket: WebSocket, request: Request)
+export function connectWebSocket<Request>(
+	server: SyncServer<Request>, socket: WebSocket, request: Request, traffic?: SocketTraffic
+)
 {
 	let alive = true
 
@@ -28,18 +37,33 @@ export function connectWebSocket<Request>(server: SyncServer<Request>, socket: W
 			socket.close(code, reason)
 		},
 		onClose(listener) {
-			socket.once('close', listener)
+			socket.once('close', () => {
+				if (traffic) {
+					traffic.disconnect(listener)
+				}
+				else {
+					listener()
+				}
+			})
 		},
 		onMessage(listener) {
 			socket.on('message', (data, binary) => {
-				if (!binary) {
-					listener(data.toString())
+				const message = binary ? undefined : data.toString()
+				if (traffic) {
+					const bytes = Array.isArray(data)
+						? data.reduce((size, buffer) => size + buffer.byteLength, 0)
+						: data.byteLength
+					traffic.receive(message, bytes, listener)
+				}
+				else if (message !== undefined) {
+					listener(message)
 				}
 			})
 		},
 		send(message) {
 			if (socket.readyState === WebSocket.OPEN) {
 				socket.send(message)
+				traffic?.send(message)
 			}
 		}
 	}, request)

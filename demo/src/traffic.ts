@@ -19,6 +19,7 @@ export interface TrafficClient
 
 export interface TrafficMessage
 {
+	author?: number
 	client: number
 	colour?: string
 	direction: 'incoming' | 'outgoing'

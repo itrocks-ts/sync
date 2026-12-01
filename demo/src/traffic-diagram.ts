@@ -14,6 +14,8 @@ interface Frame
 
 interface Link
 {
+	icons: Map<string, number>
+	lastPacket?: { author?: number, start: number }
 	mask: SVGRectElement
 	path: SVGPathElement
 }
@@ -38,6 +40,7 @@ const centerX     = 280
 const centerY     = 210
 const clientFrame = { halfHeight: 24, halfWidth: 56, rounding: 9, strokeWidth: 1.6 }
 const frameGap    = 8
+const iconLimit   = 2
 const lane        = 10
 const legendLabels = {
 	hello: 'Greeting',
@@ -68,6 +71,8 @@ const svg  = 'http://www.w3.org/2000/svg'
 const turn = 2 * Math.PI
 
 export const trafficDuration = 500
+// Leave space for an 18-unit icon even on the shortest arrows.
+const trafficPacketDelay = 220
 
 export function angleAt(index: number, count: number)
 {
@@ -119,7 +124,7 @@ export function createRoute(client: TrafficClient, angle: number, id: number): T
 		})
 		layer.append(path)
 		links.append(layer)
-		return { mask, path }
+		return { icons: new Map<string, number>(), mask, path }
 	}
 
 	const exit     = clipped(links, 'exit')
@@ -259,12 +264,28 @@ export function moveRoutes(movements: Movement[], signal: AbortSignal)
 	})
 }
 
-export function playPacket(route: TrafficRoute, { colour, direction, kind }: TrafficMessage)
+export function playPacket(route: TrafficRoute, { author, colour, direction, kind }: TrafficMessage)
 {
+	const icon       = kind ? trafficIcons[kind] : 'unknown'
+	const link       = route[direction]
+	const previous   = link.lastPacket
+	const now        = Number(document.timeline.currentTime)
+	const separation = motion.matches ? trafficDuration : trafficPacketDelay
+	const gap        = ((author !== undefined) && (author === previous?.author)) ? 0 : separation
+	const startTime  = previous ? Math.max(now, previous.start + gap) : now
+	const delay      = startTime - now
+	const count      = link.icons.get(icon) ?? 0
+	if (gap && (delay > 0) && (count >= iconLimit)) {
+		return Promise.resolve()
+	}
+
+	const options = { delay, duration: trafficDuration }
+	link.lastPacket = { author, start: startTime }
+	link.icons.set(icon, count + 1)
+
 	const inward = direction === 'incoming'
 	const start  = 'var(--traffic-' + direction + '-start)'
 	const end    = 'var(--traffic-' + direction + '-end)'
-	const icon   = kind ? trafficIcons[kind] : 'unknown'
 	const packet = graphic('g', {
 		class: 'traffic-packet ' + direction,
 		'aria-hidden': 'true',
@@ -281,9 +302,18 @@ export function playPacket(route: TrafficRoute, { colour, direction, kind }: Tra
 	route.packets.append(packet)
 
 	const animation = motion.matches
-		? packet.animate({ opacity: [1, 0], transform: 'translateX(' + end + ')' }, trafficDuration)
-		: slide(packet, start, end, { duration: trafficDuration })
-	const remove = () => packet.remove()
+		? packet.animate({ opacity: [1, 0], transform: 'translateX(' + end + ')' }, options)
+		: packet.animate({ opacity: [1, 1], transform: [start, end].map(x => 'translateX(' + x + ')') }, options)
+	const remove = () => {
+		packet.remove()
+		const remaining = (link.icons.get(icon) ?? 1) - 1
+		if (remaining) {
+			link.icons.set(icon, remaining)
+		}
+		else {
+			link.icons.delete(icon)
+		}
+	}
 	return animation.finished.then(remove, remove)
 }
 

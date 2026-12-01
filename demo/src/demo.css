@@ -555,7 +555,10 @@ select, textarea, .order-fields input, #delivery-details, #delivery-notes input[
 		text { fill: white; font-size: 20px; font-weight: 700; }
 	}
 
-	.traffic-packet use { transform: rotate(calc(-1 * var(--traffic-angle))); }
+	.traffic-packet {
+		opacity: 0;
+		use { transform: rotate(calc(-1 * var(--traffic-angle))); }
+	}
 
 	[data-icon] {
 		color: #414955;

@@ -343,7 +343,7 @@ test('the server shows live room statistics and sequences traffic and connection
 		'The server indicates a denied join')
 	const messages = await animations()
 	for (const [message, icon] of [
-		['cursor', 'text'], ['denied', 'denied'], ['focus', 'text'], ['leave', 'leave'], ['range', 'text']
+		['cursor', 'text'], ['denied', 'denied'], ['focus', 'text'], ['leave', 'leave']
 	]) {
 		assert.equal(messages.find(event => event.message === message).icon, '#traffic-icon-' + icon)
 	}
@@ -386,4 +386,50 @@ test('the server shows live room statistics and sequences traffic and connection
 	await toggle.click()
 	assert.equal(await chart.isVisible(), false)
 	assert.equal(await counters.isVisible(), false)
+})
+
+test('traffic arrows space packets and suppress repeated icons that would wait', async t => {
+	const browser = await openBrowser(t)
+	const base = await serveDemo(t)
+	const page = await browser.newPage()
+	errorsIn(t, page)
+	await page.goto(base + '/server-view.html')
+	const delays = await page.evaluate(async () => {
+		const { createRoute, playPacket } = await import('/traffic-diagram.js')
+		const chart = document.querySelector('#traffic-clients')
+		const first = createRoute({ colour: '#3569aa', id: 1, name: 'Alex' }, 0, 1)
+		const second = createRoute({ colour: '#3569aa', id: 2, name: 'Sam' }, 1, 2)
+		chart.append(first.group, second.group)
+		function play(route, direction, kind, author) {
+			const previous = route.packets.lastElementChild
+			void playPacket(route, { author, client: 1, direction, kind })
+			const packet = route.packets.lastElementChild
+			if (packet === previous) return null
+			return Math.round(packet.getAnimations()[0].effect.getTiming().delay)
+		}
+		return [
+			play(first, 'incoming', 'ping'),
+			play(first, 'incoming', 'ping'),
+			play(first, 'outgoing', 'transactions', 1),
+			play(first, 'outgoing', 'transactions', 1),
+			play(first, 'outgoing', 'transactions', 2),
+			play(first, 'outgoing', 'ack'),
+			play(second, 'outgoing', 'transactions', 1),
+			play(second, 'outgoing', 'transactions', 2),
+			play(second, 'outgoing', 'transactions', 2),
+			play(first, 'incoming', 'push', 1),
+			play(first, 'incoming', 'push', 1),
+			play(first, 'incoming', 'cursor'),
+			play(first, 'incoming', 'range'),
+			play(first, 'incoming', 'focus'),
+			play(second, 'incoming', 'range'),
+			play(first, 'incoming', 'leave')
+		]
+	})
+	const spacing = delays[1]
+	assert.ok(spacing > 0)
+	assert.deepEqual(delays, [
+		0, spacing, 0, 0, null, spacing, 0, spacing, spacing, 2 * spacing, 2 * spacing,
+		3 * spacing, 4 * spacing, null, 0, 5 * spacing
+	])
 })

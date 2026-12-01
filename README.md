@@ -197,6 +197,8 @@ many transactions it still holds in memory for the room. The transmission counte
 received and sent by the server. Each outgoing message and its payload count once per recipient.
 Select **Reset counters** to start a new count of forwarded changes, transmissions and bytes for the room.
 The memory counter shows the current journal size. The counters return to zero when the room's last client disconnects.
+Packets on each arrow are spaced apart. Consecutive changes from the same user can overlap. A repeated icon
+that would have to wait is skipped when two copies of that icon are already moving or queued on the arrow.
 Open **Server code** and choose JS or TS with Fastify, Express or Standalone to see a runnable example.
 
 To run the example on its own, copy **Server code** to `server.mjs` or `server.mts` and follow the commands in it.

@@ -53,7 +53,7 @@ interface PausedClient
 
 interface Registration
 {
-	client: TrafficClient
+	client: ConnectedClient
 	id: string
 	room: Room
 }
@@ -153,10 +153,17 @@ export class DemoTraffic
 			this.publishStatistics(room)
 			if (visible) {
 				const source = origin && this.registered.get(origin.request.socket)
-				const colour = ((kind === 'push') || (kind === 'transactions')) && (source?.room === room)
-					? source.client.colour
+				const author = ((kind === 'push') || (kind === 'transactions')) && (source?.room === room)
+					? source.client
 					: undefined
-				publish(room.viewers, 'message', { client: client.id, colour, direction: event, incoming: origin?.id, kind })
+				publish(room.viewers, 'message', {
+					author: author?.number,
+					client: client.id,
+					colour: author?.colour,
+					direction: event,
+					incoming: origin?.id,
+					kind
+				})
 			}
 		}
 	}

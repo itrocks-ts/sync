@@ -93,6 +93,7 @@ const clientNumbers = identities.map((_, index) => index + 1)
 const views    = new Map<string, View>()
 const arrangements: Record<Exclude<Layout, 'plain'>, Arrangement> = {
 	grid: { selected: 0, slots: [null, null, null, 'server'] },
+	side: { selected: 0, slots: [null, null, 'server'] },
 	stack: { selected: 0, slots: [null, null] },
 	trio: { selected: 0, slots: [null, null, 'server'] }
 }

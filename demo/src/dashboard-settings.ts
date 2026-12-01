@@ -1,5 +1,5 @@
 
-export type Layout = 'grid' | 'plain' | 'stack' | 'trio'
+export type Layout = 'grid' | 'plain' | 'side' | 'stack' | 'trio'
 
 export function readDashboard(query: URLSearchParams, maxClients: number)
 {
@@ -21,10 +21,11 @@ export function readDashboard(query: URLSearchParams, maxClients: number)
 	if (!clients.length && !query.has('s') && !query.has('ws')) {
 		for (let index = 1; index <= Math.min(2, maxClients); index ++) clients.push(index)
 	}
+	const fallback = used.has(4) ? 'grid' : 'side'
 	const layout: Layout =
-		((mode === 'grid') || (mode === 'plain') || (mode === 'stack') || (mode === 'trio')) ? mode   :
-		used.has(4)                                                                      ? 'grid' :
-		'trio'
+		((mode === 'grid') || (mode === 'plain') || (mode === 'side') || (mode === 'stack') || (mode === 'trio'))
+			? mode
+			: fallback
 	return { clients, layout, positions, windows }
 
 	function readPosition(id: string, value: string | null, window: boolean)

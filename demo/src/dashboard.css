@@ -226,21 +226,32 @@ button {
 	overflow: hidden;
 }
 
-.panels:is(.grid, .stack, .trio) {
+.panels:is(.grid, .side, .stack, .trio) {
 	background: var(--border);
 	display: grid;
 	gap: 1px;
 	grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
+.panels:is(.grid, .side, .trio) {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .panels.grid {
 	grid-template-areas: 'slot-0 slot-1' 'slot-2 slot-3';
-	grid-template-columns: repeat(2, minmax(0, 1fr));
 
 	[data-grid-slot='0'] { --panel-radius: var(--panel-corner-radius) 0 0 0; }
 	[data-grid-slot='1'] { --panel-radius: 0 var(--panel-corner-radius) 0 0; }
 	[data-grid-slot='2'] { --panel-radius: 0 0 0 var(--panel-corner-radius); }
 	[data-grid-slot='3'] { --panel-radius: 0 0 var(--panel-corner-radius) 0; }
+}
+
+.panels.side {
+	grid-template-areas: 'slot-0 slot-2' 'slot-1 slot-2';
+
+	[data-grid-slot='0'] { --panel-radius: var(--panel-corner-radius) 0 0 0; }
+	[data-grid-slot='1'] { --panel-radius: 0 0 0 var(--panel-corner-radius); }
+	[data-grid-slot='2'] { --panel-radius: 0 var(--panel-corner-radius) var(--panel-corner-radius) 0; }
 }
 
 .panels.stack {
@@ -253,7 +264,6 @@ button {
 
 .panels.trio {
 	grid-template-areas: 'slot-0 slot-0' 'slot-1 slot-2';
-	grid-template-columns: repeat(2, minmax(0, 1fr));
 
 	[data-grid-slot='0'] { --panel-radius: var(--panel-corner-radius) var(--panel-corner-radius) 0 0; }
 	[data-grid-slot='1'] { --panel-radius: 0 0 0 var(--panel-corner-radius); }
@@ -551,7 +561,7 @@ button {
 		span { display: none; }
 	}
 
-	.panels:is(.grid, .trio) {
+	.panels:is(.grid, .side, .trio) {
 		.panel > header { min-block-size: 2.3rem; padding-inline: .4rem; }
 		.panel-actions button { padding-inline: .28rem; }
 		h2 {

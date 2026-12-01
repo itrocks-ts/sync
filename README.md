@@ -190,8 +190,9 @@ To start the demo launcher from the package root, run `npm run start:demo`.
 Use `npm run dev` in `demo/` or `npm run dev:demo` from the package root to watch both source directories.
 The development launcher rebuilds and restarts the server after a successful build.
 
-Open the printed URL, normally `http://127.0.0.1:3001/`. Two clients share a supplies request. Client 1 fills the top
-row, with Client 2 and the server side by side below. Change the title in one client and check it in the other.
+Open the printed URL, normally `http://127.0.0.1:3001/`. Two clients share a supplies request. Client 1 and Client 2
+are stacked on the left, and the server fills the height on the right. Change the title in one client and check it
+in the other.
 The **Server** panel lists and counts the clients connected to the session. **Server traffic** starts open and shows
 messages moving between the server and up to six connected clients, selected by client number.
 It shows how many distinct changes the server has forwarded, how many WebSocket messages it has exchanged and how
@@ -217,8 +218,9 @@ Copy the **HTML** example as `index.html` in the same directory. With the exampl
 `http://127.0.0.1:3001/` or open `index.html` directly from your file manager. Both share the same form.
 The example server supplies the form, browser modules and the stylesheet packaged as `@itrocks/sync/demo.css`.
 
-Choose **1**, **2**, **3** or **4** in the layout selector. The two-panel view starts with clients 1 and 2, one above
-the other at full panel width. **Add client** uses the first available client number and vacant panel.
+Choose between one, two, three or four panels. The three-panel views offer a full-width top panel or a
+full-height right panel. The two-panel view starts with clients 1 and 2 stacked at full width.
+**Add client** uses the first available client number and vacant panel.
 Click a panel, including an empty one, to select its position. Choose a tab to show it in the selected empty panel.
 In a full grid, selecting a hidden tab brings it into the selected position. Visible panels can swap positions in the grid.
 

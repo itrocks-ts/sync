@@ -7,7 +7,13 @@ const clientCode = page => page.locator('summary').filter({ hasText: 'Client cod
 const languageChoice = (page, name) => page.getByRole('group', { name: 'Programming language' })
 	.getByText(name, { exact: true })
 const typeScriptChoice = page => page.locator('#source-language input[value=ts]')
-const layouts = { 1: 'Single panel view', 2: 'Stacked view', 3: 'Three-panel view', 4: 'Grid view' }
+const layouts = {
+	1: 'Single panel view',
+	2: 'Stacked view',
+	3: 'Three-panel view',
+	4: 'Grid view',
+	side: 'Three panels with a tall right pane'
+}
 const layoutChoice = (page, count) => page.getByRole('group', { name: 'Panel layout' })
 	.getByTitle(layouts[count], { exact: true })
 const item = (page, index = 0) => page.locator('#inventory-rows [data-field=item]').nth(index)
@@ -140,21 +146,24 @@ test('the dashboard opens with two clients in three panels and can switch to a f
 	const third  = page.frameLocator('iframe[title="Client 3"]')
 	const server = page.frameLocator('iframe[title="Server"]')
 	assert.deepEqual((await tabs.allTextContents()).map(label => label.trim()), ['Server', 'Client 1', 'Client 2'])
-	assert.equal(await page.getByRole('radio', { name: 'Three-panel view', checked: true }).count(), 1)
+	assert.equal(await page.getByRole('radio', { name: layouts.side, checked: true }).count(), 1)
 	const positions = new URL(page.url()).searchParams
-	assert.deepEqual(['layout', 'c1', 'c2', 's'].map(key => positions.get(key)), ['trio', '1', '2', '3'])
+	assert.deepEqual(['layout', 'c1', 'c2', 's'].map(key => positions.get(key)), ['side', '1', '2', '3'])
 	await page.reload()
 	await Promise.all([first, second].map(client => client.getByRole('form', { name: 'Supplies request' }).waitFor()))
 	await server.getByRole('heading', { name: 'WebSocket server' }).waitFor()
+	const chart = server.locator('#server-traffic[open]').getByRole('img', { name: 'WebSocket server and connected clients' })
+	await chart.getByText('Sam Rivera').waitFor()
 	for (const width of [390, 1200]) {
 		await page.setViewportSize({ width, height: 900 })
 		const top = await page.locator('#client-1').boundingBox()
-		const left = await page.locator('#client-2').boundingBox()
+		const bottom = await page.locator('#client-2').boundingBox()
 		const right = await page.locator('#server').boundingBox()
-		assert.ok((top.y + top.height < left.y) && (left.y === right.y))
-		assert.equal(top.x, left.x)
-		assert.equal(top.x + top.width, right.x + right.width)
-		assert.equal(Math.round(right.x - left.x - left.width), 1)
+		assert.equal(top.x, bottom.x)
+		assert.equal(top.y, right.y)
+		assert.equal(bottom.y + bottom.height, right.y + right.height)
+		assert.equal(Math.round(bottom.y - top.y - top.height), 1)
+		assert.equal(Math.round(right.x - top.x - top.width), 1)
 		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
 	}
 	const pluginTree = page.locator('main.dashboard aside.plugins')
@@ -231,6 +240,15 @@ test('the dashboard opens with two clients in three panels and can switch to a f
 	assert.equal(await page.locator('#client-2').getAttribute('data-grid-slot'), '1')
 	assert.equal(await page.locator('#server').getAttribute('data-grid-slot'), '2')
 	assert.equal(await page.locator('#client-3').isVisible(), false)
+	const wide = await page.locator('#client-1').boundingBox()
+	const left = await page.locator('#client-2').boundingBox()
+	const right = await page.locator('#server').boundingBox()
+	assert.equal(wide.x, left.x)
+	assert.equal(wide.x + wide.width, right.x + right.width)
+	assert.equal(left.y, right.y)
+	assert.equal(Math.round(left.y - wide.y - wide.height), 1)
+	await layoutChoice(page, 'side').click()
+	assert.equal(new URL(page.url()).searchParams.get('layout'), 'side')
 	const settings = page.getByText('Show plugin settings', { exact: true })
 	assert.equal(await pluginTree.locator('#toggle-plugins').isVisible(), false)
 	await settings.click()
@@ -366,6 +384,16 @@ test('empty panels can be selected and assigned after loading each layout', asyn
 	assert.equal(position('c2'), '2')
 	await page.locator('#server > header').click()
 	assert.deepEqual(await rounding(page.locator('#server')), [0, 0, corner, 0])
+
+	await page.goto(base + '/?layout=side&c1=1&c2=&s=3')
+	await page.locator('#client-1 > header').click()
+	assert.deepEqual(await rounding(page.locator('#client-1')), [corner, 0, 0, 0])
+	await empty(2).click()
+	assert.deepEqual(await rounding(empty(2)), [0, 0, 0, corner])
+	await tab('Client 2').click()
+	assert.equal(position('c2'), '2')
+	await page.locator('#server > header').click()
+	assert.deepEqual(await rounding(page.locator('#server')), [0, corner, corner, 0])
 
 	await page.goto(base + '/?layout=plain&c1=&s=')
 	await empty(1).click()

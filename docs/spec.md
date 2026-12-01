@@ -119,29 +119,11 @@ API cible indicative :
 import { sync } from '@itrocks/sync/client'
 
 sync({
-  server: 'wss://example.com/@itrocks/sync',
-  selector: 'form',
-  debounce: 100,
-
-  collections: [
-    {
-      selector: 'table.actors > tbody',
-      items: ':scope > tr',
-      key: 'input[name$="[id]"]',
-      naming: (row, collection) => {
-        nameFields(row, collection)
-      }
-    },
-    {
-      selector: 'ul.editable',
-      items: ':scope > li',
-      key: '[data-id]'
-    }
-  ]
+  endpoint: 'wss://example.com/@itrocks/sync'
 })
 ```
 
-Toutes les options sont facultatives.
+Toutes les options sont facultatives. Par défaut, Sync s'applique aux éléments `form` et détecte leurs collections.
 
 Les signatures exactes des callbacks pourront être ajustées pendant l'implémentation si cela simplifie leur utilisation.
 
@@ -260,16 +242,14 @@ Chaque modification locale pertinente est journalisée avec :
 - L'UUID de transaction.
 - L'horodatage corrigé au moment de la modification.
 
-La transmission est différée par un **debounce de 100 ms** par défaut.
+Le délai de regroupement `debounce` est exprimé en millisecondes et vaut `0` par défaut.
 
 Règles :
 
-1. Une modification déclenche un délai de 100 ms.
-2. Toute nouvelle modification pendant ce délai le réinitialise.
-3. À son expiration, envoyer la dernière valeur disponible.
-4. Si une transmission du même champ est déjà en cours, différer de 100 ms.
-5. Réessayer tant que la transmission précédente n'est pas terminée.
-6. Toujours transmettre la valeur actuelle au moment de préparer l'envoi, et non une ancienne valeur devenue obsolète.
+1. Une modification déclenche le délai configuré. Si le délai vaut `0`, l'envoi peut commencer immédiatement.
+2. Toute nouvelle modification du même champ pendant ce délai le réinitialise.
+3. Si une transaction du même champ attend un accusé de réception, conserver la dernière modification en attente.
+4. Transmettre la valeur disponible au moment de préparer l'envoi.
 
 Les transmissions de champs distincts sont indépendantes.
 
@@ -282,9 +262,9 @@ Le regroupement des envois ne doit pas faire perdre la connaissance des modifica
 Lorsqu'une transaction de valeur arrive :
 
 - Vérifier son UUID pour éviter tout doublon.
-- L'intégrer au journal.
 - Identifier le champ concerné.
-- Comparer son horodatage avec la dernière valeur connue pour ce champ.
+- Comparer son horodatage et son UUID avec ceux de la dernière écriture connue à cette adresse brute.
+- Conserver la transaction gagnante au journal et supprimer l'écriture qu'elle remplace.
 - Appliquer au DOM uniquement la valeur chronologiquement gagnante.
 
 Aucune modification chronologiquement plus ancienne ne doit remplacer une valeur plus récente.
@@ -627,11 +607,13 @@ Les transactions possèdent chacune leur UUID.
 
 Le client doit pouvoir retrouver la transaction chronologiquement gagnante pour chaque propriété ou action concernée.
 
-Les transactions anciennes peuvent être conservées sans être appliquées au DOM.
+Le journal conserve une seule écriture confirmée par adresse brute de champ, identifiée par la collection,
+la ligne et le champ. La file d'envoi conserve les écritures locales encore en attente d'acquittement.
 
 ### 9.2 Journal serveur
 
-Le serveur conserve les transactions pour chaque session de formulaire.
+Pour chaque session de formulaire, le serveur conserve la dernière écriture par adresse brute de champ ainsi que
+les autres types de transaction. Il acquitte les écritures dépassées et diffuse les écritures de champ retenues.
 
 La session est identifiée par l'URL normalisée et l'identité du formulaire.
 

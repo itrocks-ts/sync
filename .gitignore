@@ -1,3 +1,7 @@
 /.idea
 /node_modules
 /package-lock.json
+/dist
+/demo/launcher.json
+/demo/launcher.json.*.tmp
+/demo/dist

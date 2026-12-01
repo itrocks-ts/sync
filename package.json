@@ -3,11 +3,45 @@
 		"name": "Baptiste Pillot",
 		"email": "baptiste@pillot.fr"
 	},
+	"bin": {
+		"sync-server": "./dist/server/cli.js"
+	},
+	"dependencies": {
+		"ws": "^8.23.1"
+	},
 	"description": "Lets people on different devices edit the same HTML form together in real time",
+	"devDependencies": {
+		"@itrocks/edit-components": "^0.7.0",
+		"@itrocks/table": "^0.14.1",
+		"@types/node": "^24.10.0",
+		"@types/ws": "^8.18.2",
+		"express": "^5.3.0",
+		"fastify": "^5.12.8",
+		"playwright": "^1.65.1",
+		"prismjs": "^1.30.0",
+		"tsx": "^4.23",
+		"typescript": "^7.0.2"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"exports": {
+		".": "./dist/client/index.js",
+		"./client": "./dist/client/index.js",
+		"./demo.css": "./demo/src/demo.css",
+		"./express": "./dist/server/express.js",
+		"./fastify": "./dist/server/fastify.js",
+		"./server": "./dist/server/index.js",
+		"./standalone": "./dist/server/standalone.js",
+		"./websocket": "./dist/server/websocket.js"
+	},
 	"files": [
+		"config.yaml",
+		"demo/src/demo.css",
+		"dist",
+		"docs",
 		"LICENSE",
-		"README.md",
-		"docs"
+		"README.md"
 	],
 	"homepage": "https://it.rocks",
 	"keywords": [
@@ -24,9 +58,40 @@
 	],
 	"license": "LGPL-3.0-or-later",
 	"name": "@itrocks/sync",
+	"optionalDependencies": {
+		"@fastify/websocket": "^11.3.7"
+	},
+	"peerDependencies": {
+		"fastify": "^5.0.0"
+	},
+	"peerDependenciesMeta": {
+		"fastify": {
+			"optional": true
+		}
+	},
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/itrocks-ts/sync.git"
 	},
-	"version": "0.0.1"
+	"scripts": {
+		"build": "tsc",
+		"build:demo": "npm --prefix demo run build",
+		"dev": "tsx watch src/server/cli.ts",
+		"prepack": "npm run build",
+		"start": "node dist/server/cli.js",
+		"start:demo": "npm --prefix demo start",
+		"test": "npm run build && node --test --test-isolation=none test/*.test.js",
+		"test:all": "npm run build:demo && node --test --test-isolation=none test/*.test.js test/*.e2e.js test/*.front.js test/*.browser.js test/*.matrix.js test/*.visual.js test/*.cross-browser.js",
+		"test:browser": "npm run build:demo && node --test --test-isolation=none test/*.front.js test/*.browser.js",
+		"test:cross-browser": "npm run build:demo && node --test --test-isolation=none test/*.cross-browser.js",
+		"test:e2e": "npm run build:demo && node --test --test-isolation=none test/*.e2e.js",
+		"test:functional": "npm run build && node --test --test-isolation=none test/server*.test.js",
+		"test:itrocks": "npm run build:demo && node --test --test-isolation=none test/itrocks.integration.mjs",
+		"test:matrix": "npm run build:demo && node --test --test-isolation=none test/*.matrix.js",
+		"test:quick": "npm run build:demo && node --test --test-isolation=none test/*.test.js test/*.e2e.js",
+		"test:unit": "npm run build && node --test --test-isolation=none test/client-core.test.js test/collection-order.test.js test/identity-plugins.test.js",
+		"test:visual": "npm run build:demo && node --test --test-isolation=none test/*.visual.js"
+	},
+	"type": "module",
+	"version": "0.1.0"
 }

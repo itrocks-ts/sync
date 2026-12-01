@@ -13,8 +13,235 @@ It is designed to work independently of the host framework.
 It has not yet been fully reviewed by a human. If anything seems unclear or incomplete,
 please feel free to contact the author of this package.*
 
-## Specifications
+## Install and connect
 
-- [Main specification](docs/spec.md)
-- [Architectural addendum](docs/spec-addendum.md)
-- [Dependency addendum](docs/spec-addendum-dependencies.md)
+```sh
+npm install @itrocks/sync
+```
+
+Start the [standalone server](#standalone-applications) or connect the sync server to your HTTP application with the
+[server setup](docs/dependencies.md). Add this to a browser module on the pages you want to synchronise.
+
+```js
+import { sync } from '@itrocks/sync/client'
+
+const collaboration = sync()
+```
+
+Open the page in two browsers and edit the same form. By default, the client watches all forms and connects to
+`/@itrocks/sync` on the current origin over WebSocket. Integrated servers use the application's authenticated user.
+Forms are discovered automatically after a partial page update. Call `collaboration.destroy()` to stop the client,
+remove its indicators and close its connection.
+
+The page identity includes its origin and pathname. Forms use their name, ID, action or DOM position to distinguish them
+on a page. Give forms stable, distinct identifiers if their position or surrounding markup varies between participants.
+The client shares editable input values, checkboxes, radio groups, selects, textareas and contenteditable plain text.
+File, password, hidden and button inputs remain local by default. A programmatic value assignment can be shared by
+dispatching an `input` or `change` event. Native form resets are observed automatically.
+
+## Choose plugins and collections
+
+```js
+import { cursor, fields, focus, naming, range, rows, sync } from '@itrocks/sync/client'
+
+sync({
+  endpoint: '/workshop/@itrocks/sync',
+  plugins: [cursor(), fields(), focus(), range(), rows(), naming()]
+})
+```
+
+All options are optional. `endpoint` accepts a path on the page's origin or a complete WebSocket URL. The default
+connects to `/@itrocks/sync` on the same host and port as the page. `server` is an alias for `endpoint`.
+`selector` filters forms and defaults to `form`.
+`debounce` defaults to `0`.
+Set a positive number of milliseconds to group successive edits to the same field before sending.
+`onStatus(status)` receives `connecting`, `connected` and `disconnected` as
+the WebSocket connection changes. Leave `plugins` out to enable all seven, or pass an empty array to disable all
+functional plugins. `ignore` is a CSS selector for controls to exclude. Set `session(form)` when the
+application already has a stable room identifier for the selected form. Return an empty string to skip that form.
+
+Use `inputPairs: '.object-lookup'` to share a text or search input with its adjacent named hidden input. Sync sends
+the displayed label and hidden value together, and uses the hidden input's name when the visible input has no name.
+The selector identifies which hidden values the application wants to share. The focus badge follows the first bordered
+element from the field up to its table cell or collection item.
+Pass `inputPairs: { selector, applied(input) { /* update the widget */ } }` if a widget needs to redraw after both
+values are applied.
+
+| Factory            | Behaviour                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `fields()`         | Shares values. Set `fields({ authors: false })` to turn off the last editor's tint.      |
+| `focus()`          | Displays remote focus as a coloured border and a badge with the user's initials.         |
+| `cursor()`         | Shows the precise text cursor position of each remote user. Optional.                     |
+| `range()`          | Highlights the text ranges selected by remote users. Optional.                           |
+| `rows()`           | Shares row insertion and removal. `fields()` populates shared values on new rows.        |
+| `rowOrder()`       | Shares the order of existing rows independently of insertion and removal.                |
+| `columnOrder()`    | Shares the order of columns independently of row order.                                  |
+| `naming()`         | Allocates HTML indices, updates label and ID references, and resolves naming collisions. |
+| `reconciliation()` | Matches historical identities against the complete editable values of reloaded rows.     |
+
+Configure the local display with `focus({ badge: true, border: false, caret: false })`. The three options default to
+`true`. `badge` shows initials and a name tooltip, `border` shows the coloured border, and `caret` controls the
+blinking text cursor when `cursor()` is enabled. Selection highlights and outgoing presence keep working with these
+options. Use `onPresence(participants, form)` to receive presence updates for the form.
+
+Enable `cursor()` and `range()` independently or add both with `[...defaultPlugins(), cursor(), range()]`. Both work
+in text inputs, textareas and contenteditable controls. The cursor disappears when its field or window loses focus.
+It blinks unless the browser requests reduced motion. Hold Ctrl or Command while dragging to add a separate range in
+the same field. Sync shares every range and draws any extra highlights the browser does not display. Multiple ranges
+stay shared when switching windows. A single range clears when its window loses focus. Cursors and selections clear
+on disconnect and stay out of the edit journal.
+
+`sync.autoCollections` is the default when `collections` is omitted. It detects table bodies and lists. Lists must
+contain form controls or sit next to a row template. Items are direct `tr` children of a `tbody` and direct `li`
+children of a `ul` or `ol`. Sync looks for `data-key` or `data-id` on the item, then for an input whose name ends in
+`.id` or `[id]`, preferring hidden inputs. New rows without a business key receive a UUID.
+
+For custom markup, pass an array of collection options. Set `selector` to match containers and optionally use
+`items` to filter their children or `key` to select the element carrying the business identifier. Custom containers
+use their direct children by default, with the same `tr` and `li` rules for table sections and lists.
+For stable column identities when headings can change or repeat, give corresponding headers and cells a
+`data-sync-column` identifier. An order that would split a merged table cell into noncontiguous columns is
+left unapplied on that table.
+
+Sync makes a blank clone of an existing row. For an empty collection, place a `<template>` containing one item next
+to the list or table. `create` can select a template elsewhere or provide a `create(collection, change)` callback.
+The callback may return an element, a single HTML element as a string, or insert a matching item. `change` provides
+`collection`, `row`, `after` and `values`. The independent
+`naming(row, collection)` option replaces automatic HTML naming when the naming plugin is active. The default
+algorithm recognises variable indices in bracketed or dotted names. `naming(algorithm)` and
+`reconciliation(algorithm)` accept the alternate algorithms described by their exported TypeScript types.
+
+### Reconnection and saving
+
+Values use the latest corrected timestamp, with a deterministic tie-break. Two people can type into the same field.
+The current winner is applied while the field is focused and the client preserves the selection when the control
+supports it. Concurrent edits to the same text can replace each other.
+
+Transactions are deduplicated by UUID. Each browser journal keeps the latest confirmed write per raw field address.
+The server keeps the latest write per raw field address and sends that value to joining browsers that need it.
+On reconnection the browser and server exchange the parts of their journals that the other side is missing.
+A form can disappear with writes still pending, for example during partial navigation.
+The outbox keeps those writes until acknowledgement while releasing the old form's DOM and active journal.
+The server stores journals in memory and briefly retains a journal for a detached write after the last peer leaves.
+At least one surviving browser journal is needed to rebuild history that has
+also been lost on the server.
+
+Save the form normally through the application. When a browser reloads a saved row with a business identifier,
+the reconciliation plugin compares its full editable values against historical values from the same collection.
+Identical candidates are matched one at a time in stable identity order. Use business keys on existing records when
+possible to make the identity independent of editable values and their ordering.
+
+## it.rocks integration
+
+Install `@itrocks/sync` in a standard it.rocks application running a framework version with Sync support.
+The framework applies collaboration with cursors and selections to existing record editors using their existing
+selectors, Fastify server and authenticated session. See the [it.rocks setup](docs/dependencies.md#itrocks) for
+configuration.
+
+## Standalone applications
+
+With Node.js 24 or later, run the standalone WebSocket server from the installed package.
+
+```sh
+npx sync-server --port 3001
+```
+
+You can also run `npx @itrocks/sync --port 3001` without installing the package in a project. The command prints
+the listening WebSocket URL and exits with a non-zero status if the server fails to start. The port defaults to
+`3001`, and the WebSocket path defaults to `/@itrocks/sync`. Pass `--port 0` to pick an available port, `--host`
+to change the listening address from `127.0.0.1`, or `--path /collaboration` to choose another WebSocket route.
+
+If your forms are served on a different origin, point their browser module to the WebSocket server directly.
+
+```js
+import { sync } from '@itrocks/sync/client'
+
+sync({ endpoint: 'ws://127.0.0.1:3001/@itrocks/sync' })
+```
+
+For clients on the same local network, start the server with `--host 0.0.0.0` and use the server's LAN address
+in the browser module. The standalone server assigns a separate guest identity to each connection and keeps its
+journal in memory. It accepts guest connections from any origin and exposes no ordinary HTTP pages. For HTTPS pages,
+use a reverse proxy that supports WebSocket upgrades and set the browser URL to `wss:`.
+
+See [server setup](docs/dependencies.md) for programmatic standalone, Node HTTP, Express and Fastify examples and
+the generic transport contract. The native HTTP adapter uses `ws`. The Fastify adapter uses Fastify and the
+optional `@fastify/websocket` dependency.
+
+From a source checkout, `npm run build` compiles the package and `npm start -- --port 3001` runs the compiled
+standalone server. `npm run dev -- --port 3001` runs it with a watcher for TypeScript edits.
+
+## Interactive demo and development
+
+From a source checkout with Node.js 24 or later, run:
+
+```sh
+cd demo
+npm install
+npm run build
+npm start
+```
+
+Run `npm run build:demo` from the package root to compile the TypeScript and copy the client and server pages
+and styles from `demo/src/` to `demo/dist/`. The dashboard opens from `demo/index.html`.
+To start the demo launcher from the package root, run `npm run start:demo`.
+
+Open the printed URL, normally `http://127.0.0.1:3001/`. Three clients share a supplies request in the grid.
+Change its title in one client and check it in the others. The **Server** panel lists and counts the clients connected
+to the session. Open **Server code** and choose JS or TS with Fastify, Express or Standalone to see a runnable example.
+
+To run the example on its own, copy **Server code** to `server.mjs` or `server.mts` and follow the commands in it.
+Copy **Client code** as `client.js`, or save the TS example as `client.ts` and compile it to `client.js`.
+Copy the **HTML** example as `index.html` in the same directory. With the example server running, open
+`http://127.0.0.1:3001/` or open `index.html` directly from your file manager. Both share the same form.
+The example server supplies the form, browser modules and the stylesheet packaged as `@itrocks/sync/demo.css`.
+
+Choose **1**, **2** or **4** in the layout selector. The two-panel view starts with clients 1 and 2, one above
+the other at full panel width. **Add client** creates another tab and uses a vacant panel when available.
+Click a panel, including an empty one, to select its position. Choose a tab to show it in the selected empty panel.
+In a full grid, selecting a hidden tab brings it into the selected position. Visible panels can swap positions in the grid.
+
+**Open in new window** moves a panel to its own window. **Bring back here** returns it to the dashboard.
+Closing the window closes the panel document. The browser's pop-up settings may require permission to open it.
+
+The dashboard URL keeps the selected plugins and panel positions. **Copy demo link to clipboard** in the
+top-right corner shares these settings. `c1=1` places client 1 in the first panel, `c8=` leaves client 8 out
+of view and `w2` opens client 2 in a separate window. `s=4` places the server in the fourth panel and `ws`
+opens it in its own window. The client entries also determine how many clients to create. If the browser blocks
+restored pop-ups, select **Open saved windows**.
+Opening the copied link starts a new collaboration room with those settings.
+
+Select plugins independently in the dashboard's left-hand menu. The selection applies to its embedded and detached
+clients. **focus** shows the field, **cursor** shows the exact position in the text, and **range** highlights selected
+text. Try these plugins in the request title, notes or delivery details.
+Hold Ctrl or Command while dragging to add a separate range. The demo keeps sharing all ranges when you switch
+panels. Collection plugins
+show a table of requested items and a list of delivery instructions. Use **Client code** to see the current
+configuration. On the same browser origin, the `programmingLanguage` storage key shares the JS, TS or HTML preference
+with the table and edit-components demos. The server adapter choice uses `webServer`. Close a panel's document with
+the cross in its header and select its tab again to reopen it. The dashboard can hold up to 100 client tabs.
+
+Drag a column header to reorder the items table. With `columnOrder` enabled, the new order appears in the
+other clients.
+
+The local dashboard keeps its HTTP address while the active launcher picks an available WebSocket port on
+`localhost`. Launching another copy from the same checkout leaves it on standby. Its terminal prints a link to
+its server view. If the active launcher stops, a standby takes over, publishes its port and existing browser
+clients reconnect. Each launcher's server view reports its status and explains any inactivity. The browser shares
+the published address through `localStorage` on the dashboard's origin.
+
+With a local static web server such as Apache, serve the package checkout and open `demo/` over HTTP
+on `localhost`. Keep `npm run start:demo` running. The page discovers the local launcher and connects directly to its
+WebSocket port.
+
+For a second device on the same network, run `HOST=0.0.0.0 PORT=3001 npm run start:demo`. Open the dashboard through the
+server's LAN address and share the full dashboard URL, including its session identifier, with the other device.
+New visits without a session identifier start separate sessions. For an online demo, serve the page and the
+`/@itrocks/sync` WebSocket route through the same HTTPS origin. If a reverse proxy serves the demo, forward
+the `server-runtime` and `server-status` HTTP routes as well as the WebSocket upgrade to the Node dashboard
+listener. The demo uses sample participant identities.
+
+See [test suites](docs/testing.md) for the fast regression checks, full matrix, visual checks and browser setup.
+
+[Main specification](docs/spec.md) · [Architectural addendum](docs/spec-addendum.md) ·
+[Dependency addendum](docs/spec-addendum-dependencies.md)

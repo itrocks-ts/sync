@@ -24,15 +24,23 @@ body, h1, h2, p { margin: 0; }
 
 .intro {
 	align-items: center;
-	display: flex;
+	display: grid;
 	gap: 1rem;
-	justify-content: space-between;
+	grid-template-columns: max-content minmax(0, 1fr) max-content;
 
 	h1 {
 		font-size: clamp(1.5rem, 3vw, 2rem);
 		font-weight: 750;
 		letter-spacing: -.065em;
 		line-height: 1.15;
+	}
+
+	.subtitle {
+		color: var(--muted);
+		font-size: .875rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	a {

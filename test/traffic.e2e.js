@@ -132,6 +132,39 @@ function push(socket, room, id, timestamp, value = id)
 	}))
 }
 
+test('the traffic diagram waits for the dashboard client assets', async t => {
+	const browser = await openBrowser(t)
+	const base    = await serveDemo(t)
+	const room    = randomUUID().replaceAll('-', '')
+	const page    = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+	const asset   = Promise.withResolvers()
+	const server  = page.frameLocator('iframe[title="Server"]')
+	const chart   = server.locator('.traffic-diagram')
+	errorsIn(t, page)
+
+	await page.route('**/dist/demo.js', async route => {
+		await asset.promise
+		await route.continue()
+	})
+	await page.goto(base + '/?room=' + room, { waitUntil: 'commit' })
+	try {
+		await server.getByRole('heading', { name: 'Server traffic' }).waitFor()
+		await connect(t, base, room, 'guest-6')
+		await eventually(async () => Number(await server.locator('#transmissions-total').textContent()) > 0,
+			'The server receives traffic while the diagram is hidden')
+
+		assert.ok(await chart.isVisible())
+		assert.equal(await chart.locator('.traffic-server').isVisible(), false)
+		assert.equal(await chart.locator('.traffic-client').count(), 0)
+	}
+	finally {
+		asset.resolve()
+	}
+	await page.waitForLoadState('load')
+	await chart.locator('.traffic-server').waitFor()
+	await chart.locator('.traffic-client').first().waitFor()
+})
+
 test('the server shows live room statistics and sequences traffic and connection animations', async t => {
 	const browser = await openBrowser(t)
 	const base = await serveDemo(t)

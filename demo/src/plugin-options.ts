@@ -1,6 +1,6 @@
 
 export const pluginOptions = [
-	{ id: 'fields', name: 'fields', description: 'Share edited values and show who last changed them.' },
+	{ id: 'fields', name: 'fields', description: 'Share edited values and colour fields changed by other people.' },
 	{ id: 'focus', name: 'focus', description: 'Show which fields other people are in.' },
 	{ id: 'cursor', name: 'cursor', description: 'Show the character position of other people in text fields.' },
 	{ id: 'range', name: 'range', description: 'Show the text ranges other people have selected.' },

@@ -85,6 +85,25 @@ test('the demo synchronises real input, rows, column movement and saved copies',
 	)
 })
 
+test('the demo colours only the other client’s edits, including after reload', async t => {
+	const paths = ['alex', 'sam'].map(person => '/client.html?person=' + person + '&plugins=fields')
+	const { first, second } = await openPair(t, paths)
+	const alex = orderTitle(first)
+	const sam  = orderTitle(second)
+	const tint = field => field.evaluate(control => control.style.backgroundColor)
+
+	for (const [source, peer, title] of [[alex, sam, 'Alex’s request'], [sam, alex, 'Sam’s request']]) {
+		await source.fill(title)
+		await eventually(async () => (await peer.inputValue() === title) && Boolean(await tint(peer)),
+			'The other client receives the new value and author tint')
+		assert.equal(await tint(source), '')
+	}
+
+	await second.reload()
+	await eventually(async () => await sam.inputValue() === 'Sam’s request', 'The edit is restored from history')
+	assert.equal(await tint(sam), '')
+})
+
 test('a client with a shared configuration works on a narrow viewport', async t => {
 	const { first, second } = await openPair(t, ['/client.html?person=alex&plugins=fields', '/client.html?person=sam'])
 	await first.setViewportSize({ width: 390, height: 844 })
@@ -95,7 +114,7 @@ test('a client with a shared configuration works on a narrow viewport', async t 
 	const options    = [
 		"  endpoint : 'ws://127.0.0.1:3001/@itrocks/sync',",
 		"  session  : () => 'sync-example:supplies',",
-		'  plugins  : [fields()]'
+		"  plugins  : [fields({ authors: 'others' })]"
 	].join('\n')
 	assert.ok(javascript.includes(options))
 	assert.doesNotMatch(javascript, /\b(?:collections|create|debounce|items|key|selector|server)\s*:/)

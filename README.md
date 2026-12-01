@@ -62,14 +62,13 @@ application already has a stable room identifier for the selected form. Return a
 
 Use `inputPairs: '.object-lookup'` to share a text or search input with its adjacent named hidden input. Sync sends
 the displayed label and hidden value together, and uses the hidden input's name when the visible input has no name.
-The selector identifies which hidden values the application wants to share. The focus badge follows the first bordered
-element from the field up to its table cell or collection item.
+The selector identifies which hidden values the application wants to share.
 Pass `inputPairs: { selector, applied(input) { /* update the widget */ } }` if a widget needs to redraw after both
 values are applied.
 
 | Factory            | Behaviour                                                                                |
 | ------------------ | ---------------------------------------------------------------------------------------- |
-| `fields()`         | Shares values. Set `fields({ authors: false })` to turn off the last editor's tint.      |
+| `fields()`         | Shares values and tints edited fields with the last editor's colour.                      |
 | `focus()`          | Displays remote focus as a coloured border and a badge with the user's initials.         |
 | `cursor()`         | Shows the precise text cursor position of each remote user. Optional.                     |
 | `range()`          | Highlights the text ranges selected by remote users. Optional.                           |
@@ -78,6 +77,12 @@ values are applied.
 | `columnOrder()`    | Shares the order of columns independently of row order.                                  |
 | `naming()`         | Allocates HTML indices, updates label and ID references, and resolves naming collisions. |
 | `reconciliation()` | Matches historical identities against the complete editable values of reloaded rows.     |
+
+Use `fields({ authors: 'others' })` to tint only edits by other people, as in the demo.
+Use `fields({ authors: false })` to turn off the tint.
+The edit tint and the focus outline start at the field and use the first bordered element, list item, table cell
+or collection item they encounter. If none is found before reaching the form, they use the field itself.
+When several fields share a surface, its tint represents the most recent edit on that surface.
 
 Configure the local display with `focus({ badge: true, border: false, caret: false })`. The three options default to
 `true`. `badge` shows initials and a name tooltip, `border` shows the coloured border, and `caret` controls the
@@ -245,7 +250,7 @@ Opening the copied link starts a new collaboration room with those settings.
 
 Select plugins independently in the dashboard's left-hand menu. The selection applies to its embedded and detached
 clients. **focus** shows the field, **cursor** shows the exact position in the text, and **range** highlights selected
-text. Try these plugins in the request title, notes or delivery details.
+text. Try these plugins in the request title or notes.
 Hold Ctrl or Command while dragging to add a separate range. The demo keeps sharing all ranges when you switch
 panels. Collection plugins
 show a table of requested items and a list of delivery instructions. Use **Client code** to see the current

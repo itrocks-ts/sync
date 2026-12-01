@@ -4,7 +4,7 @@ export function clientCode(plugins: readonly string[], typescript: boolean): str
 {
 	const selected = [...plugins].sort((first, second) => first.localeCompare(second))
 	const imports  = [...selected, 'sync'].sort((first, second) => first.localeCompare(second))
-	const calls    = selected.map(name => name + '()')
+	const calls    = selected.map(name => (name === 'fields') ? "fields({ authors: 'others' })" : (name + '()'))
 	const host     = 'ws://127.0.0.1:3001' + DEFAULT_PATH
 	return [
 		...(typescript

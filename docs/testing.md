@@ -26,8 +26,9 @@ compatible system browser for a same-browser suite.
 Set `SYNC_SCREENSHOTS=/path/to/output` with the visual suite to keep the paired PNG captures and full
 demo screenshots.
 
-Visual checks compare field values, IDs, names, label associations, author colours and structural order.
-The screenshots show the same viewport and scroll position, with local pointer and focus state cleared.
+Visual checks compare field values, IDs, names, label associations and structural order.
+The screenshot comparison uses the same viewport and scroll position, with author tints, pointer and focus state
+cleared. The demo workflow tests check that each client sees the other client's edit colours.
 A capture comparison accepts minor antialiasing differences (up to eight levels per channel on 0.5% of pixels).
 The presence suite separately checks the participant-specific badges and striped border, including their
 removal on blur or disconnect.

@@ -38,6 +38,7 @@ export class TrafficView
 	private readonly clients       = document.querySelector<SVGGElement>('#traffic-clients')!
 	private readonly count         = document.querySelector<SVGTextElement>('#traffic-count')!
 	private readonly forwarded     = element('#changes-forwarded')
+	private readonly graphics      = document.querySelector<SVGGElement>('#traffic-graphics')!
 	private readonly incoming      = new Map<number, Promise<void>>()
 	private readonly memory        = element('#transactions-stored')
 	private readonly pending       = new Map<number, WaitingPacket[]>()
@@ -77,6 +78,12 @@ export class TrafficView
 	{
 		this.runtime = runtime
 		this.updateSource()
+	}
+
+	showDiagram()
+	{
+		this.graphics.removeAttribute('visibility')
+		this.renderTopology()
 	}
 
 	private async arrange(signal: AbortSignal)
@@ -219,7 +226,7 @@ export class TrafficView
 	private renderTopology()
 	{
 		const topology = this.topology
-		if (!this.details.open || !topology) return
+		if (!this.details.open || !topology || this.graphics.hasAttribute('visibility')) return
 
 		const clients = topology.clients
 		const hidden  = topology.count - clients.length

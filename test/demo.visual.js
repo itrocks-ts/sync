@@ -16,8 +16,7 @@ async function view(page)
 				value: field.value,
 				checked: field.checked,
 				id: field.id,
-				label: cell.querySelector('label')?.htmlFor,
-				background: getComputedStyle(field).backgroundColor
+				label: cell.querySelector('label')?.htmlFor
 			}))
 		})))
 	}))
@@ -46,7 +45,11 @@ for (const width of [1120, 390]) {
 			const two = await view(second)
 			return (JSON.stringify(one) === JSON.stringify(two))
 				&& one.rows.some(row => row.some(cell => cell.fields.some(field => field.value === '17')))
-		}, 'The rendered controls, order, labels and author colours agree at ' + width)
+		}, 'The rendered controls, order and labels agree at ' + width)
+
+		const quantity = first.locator('[data-field=quantity]').nth(1)
+		assert.ok(await quantity.evaluate(field => field.closest('td').style.backgroundColor.startsWith('color-mix(')))
+		assert.equal(await quantity.evaluate(field => field.style.backgroundColor), '')
 
 		for (const page of [first, second]) {
 			await page.mouse.move(1, 1)
@@ -56,7 +59,10 @@ for (const width of [1120, 390]) {
 				window.scrollTo(0, 0)
 			})
 		}
-		const options = { animations: 'disabled', caret: 'hide', scale: 'css' }
+		const options = {
+			animations: 'disabled', caret: 'hide', scale: 'css',
+			style: '.inventory :is(td, [data-field]) { background-color: revert !important; }'
+		}
 		const [left, right] = await Promise.all([first, second].map(page => page.locator('.table-frame').screenshot(options)))
 		const directory = process.env.SYNC_SCREENSHOTS
 		if (directory) {

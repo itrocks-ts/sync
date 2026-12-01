@@ -53,7 +53,8 @@ declare global
 
 const demoFocus = rememberFocus(focus())
 const factories = {
-	columnOrder, cursor: () => rememberedCursor(textSelection), fields, focus: () => demoFocus, naming,
+	columnOrder, cursor: () => rememberedCursor(textSelection), fields: () => fields({ authors: 'others' }),
+	focus: () => demoFocus, naming,
 	range: () => rememberedRange(textSelection), reconciliation, rowOrder, rows
 }
 const initial = [
@@ -116,7 +117,6 @@ function restart()
 	const selected = readPlugins(settings.searchParams.get('plugins'))
 	element('#order-collections').hidden = !selected.some(({ name }) => collectionPlugins.has(name))
 	const showSelection = selected.some(({ name }) => ['cursor', 'focus', 'range'].includes(name))
-	element('#selection-hint').hidden = !showSelection
 	textSelection.show(showSelection)
 	updateSettings()
 	updateSource()

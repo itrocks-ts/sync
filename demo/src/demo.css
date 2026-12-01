@@ -115,28 +115,21 @@ button {
 		min-inline-size: 0;
 	}
 
-	label, #delivery-details-label { font-weight: 650; }
+	label { font-weight: 650; }
 
 	.full-width { grid-column: 1 / -1; }
 
-	input, select, textarea, #delivery-details {
+	input, select, textarea {
 		box-sizing: border-box;
 		inline-size: 100%;
 		min-inline-size: 0;
 	}
 
-	textarea { resize: vertical; }
-}
-
-#delivery-details {
-	min-block-size: 2.5rem;
-	overflow-wrap: anywhere;
-	white-space: pre-wrap;
-}
-
-#selection-hint {
-	color: var(--muted);
-	font-size: .8rem;
+	textarea {
+		field-sizing: content;
+		min-block-size: 2.5rem;
+		resize: vertical;
+	}
 }
 
 #order-collections:not([hidden]) {
@@ -145,11 +138,7 @@ button {
 	margin-block-start: 1rem;
 	max-inline-size: 52rem;
 
-	> section {
-		border-block-start: 1px solid var(--border);
-		min-inline-size: 0;
-		padding-block-start: .7rem;
-	}
+	> section { min-inline-size: 0; }
 
 	header { margin-block-end: .5rem; }
 	h2 { font-size: 1.05rem; }
@@ -188,7 +177,6 @@ button {
 }
 
 .table-frame {
-	inline-size: min(100%, 48rem);
 	max-block-size: 18rem;
 	overflow: auto;
 	scrollbar-color: #91afa0 var(--soft);
@@ -208,6 +196,8 @@ button {
 	}
 
 	> thead > tr > th:has([data-move-column]) { cursor: grab; }
+
+	> :is(thead, tbody) > tr > :last-child { border-inline-end: 1px solid #ddd; }
 
 	> tbody > tr > td[data-component-control] {
 		&:focus-within, &:has([data-demo-focus]) {
@@ -353,7 +343,7 @@ button {
 	&:hover { background: var(--soft); }
 }
 
-select, textarea, .order-fields input, #delivery-details, #delivery-notes input[type='text'] {
+select, textarea, .order-fields input, #delivery-notes input[type='text'] {
 	background: white;
 	border: 1px solid var(--border);
 	border-radius: .28rem;

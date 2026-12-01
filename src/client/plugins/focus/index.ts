@@ -3,6 +3,7 @@ import type { User } from '../../../shared/protocol.js'
 import { addressKey } from '../../field-address.js'
 import { parseAddress } from '../../field-address.js'
 import { targetControl } from '../../field-address.js'
+import { fieldSurface }  from '../../field-surface.js'
 import type { Plugin } from '../../plugin.js'
 import { Indicators } from './indicators.js'
 
@@ -52,7 +53,7 @@ export function focus({ badge = true, border = true, caret, onPresence }: FocusO
 					if (!address) continue
 					for (const control of addresses.controls(address)) {
 						if (control.checkVisibility?.({ visibilityProperty: true }) === false) continue
-						const target = indicators.target(control, form, collections.locate(control)?.element)
+						const target = fieldSurface(control, form, collections.locate(control)?.element)
 						const users  = fields.get(target) ?? []
 						if (!users.some(user => user.id === participant.user.id)) {
 							users.push(participant.user)

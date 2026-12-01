@@ -69,7 +69,9 @@ test('standard controls, selection, dynamic form, reset and author rendering syn
 	assert.equal(await second.locator('input[name=switch]').isChecked(), true)
 	assert.deepEqual(await second.locator('#multi').evaluate(select => [...select.selectedOptions].map(option => option.value)),
 		['one', 'two'])
-	assert.notEqual(await second.locator('#text').evaluate(input => input.style.backgroundColor), '')
+	for (const client of [first, second]) {
+		assert.notEqual(await client.locator('#text').evaluate(input => input.style.backgroundColor), '')
+	}
 	assert.equal(await second.locator('#independent').inputValue(), 'isolated')
 	assert.equal(pushes(secondWire, 'field').length, 0)
 
@@ -302,16 +304,19 @@ test('250 edits in a 500-field form avoid whole-form control scans', async t => 
 	assert.ok(scans <= 1, 'Expected field changes to use the address index, observed ' + scans + ' scans')
 })
 
-test('paired inputs share a caption and hidden value, and focus follows the enclosing border or item', async t => {
+test('paired inputs share values and edit tints follow the same surface as focus', async t => {
 	const markup = `<form id="paired">
 		<table><tbody><tr>
-		<td id="cell" style="width: 280px"><input type="hidden" name="person_id" value="12">
-		<input class="pair" style="border: 0; width: 50px" value="Ada"></td>
+		<td id="cell" style="width: 280px; background-color: mintcream">
+		<input type="hidden" name="person_id" value="12">
+		<input class="pair" style="border: 0; width: 50px" value="Ada">
+		<input name="extra" style="border: 0; width: 50px"></td>
 		<td><input name="regular" style="border: 1px solid black"></td>
 		</tr></tbody></table>
 		<ul><li id="entry"><span id="shell" style="border-bottom: 1px solid black; display: inline-block">
-		<input class="pair" name="genre" style="border: 0" value="Comedy">
-		<input type="hidden" name="genre_id" value="5"></span></li></ul>
+		<input class="pair" name="genre" style="border: 1px solid transparent" value="Comedy">
+		<input type="hidden" name="genre_id" value="5"></span>
+		<textarea id="list-note" style="border: 0"></textarea></li></ul>
 		<input type="hidden" name="token" value="local"><input name="other">
 	</form>`
 	const browser = await openBrowser(t)
@@ -334,12 +339,25 @@ test('paired inputs share a caption and hidden value, and focus follows the encl
 		}, index ? 'sam' : 'alex')
 	}
 	await eventually(() => wires.every(wire => wire.some(message => message.type === 'history')), 'Both peers join')
-	const outline = second.locator('.itrocks-sync-focus')
-	for (const [field, target] of [['#cell .pair', '#cell'], ['#shell .pair', '#shell'], ['[name=regular]', '[name=regular]']]) {
+	const outline  = second.locator('.itrocks-sync-focus')
+	const tint     = locator => locator.evaluate(element => element.style.backgroundColor)
+	const surfaces = [
+		['#cell .pair', '#cell', 'Grace'],
+		['#shell .pair', '#shell', 'Drama'],
+		['#list-note', '#entry', 'List note'],
+		['[name=regular]', '[name=regular]', 'Bordered field']
+	]
+	for (const [field, target, value] of surfaces) {
 		await first.locator(field).focus()
 		const expected = await second.locator(target).boundingBox()
 		await eventually(async () => JSON.stringify(await outline.boundingBox()) === JSON.stringify(expected),
 			'Focus frame follows ' + target)
+		await first.locator(field).fill(value)
+		await eventually(async () => (await tint(second.locator(target))).startsWith('color-mix('),
+			'Edit tint follows ' + target)
+		if (field !== target) {
+			assert.equal(await tint(second.locator(field)), '')
+		}
 	}
 	await first.locator('#cell .pair').fill('Grace')
 	await first.locator('[name=person_id]').evaluate(input => { input.value = '34' })
@@ -354,6 +372,16 @@ test('paired inputs share a caption and hidden value, and focus follows the encl
 	assert.equal(await second.locator('#shell .pair').inputValue(), 'Drama')
 	assert.equal(await second.locator('[name=token]').inputValue(), 'local')
 	assert.equal(pushes(wires[1], 'field').length, 0)
+
+	const cell     = second.locator('#cell')
+	const original = await tint(cell)
+	const extra    = second.locator('[name=extra]')
+	await extra.fill('Another field in the same cell')
+	await eventually(async () => (await tint(cell)) !== original, 'The newest edit supplies the cell colour')
+	await extra.evaluate(control => control.remove())
+	await eventually(async () => (await tint(cell)) === original, 'Removing a field restores the other edit’s tint')
+	await cell.locator('.pair').evaluate(control => control.remove())
+	await eventually(async () => (await tint(cell)) === 'mintcream', 'Removing both fields restores the original background')
 })
 
 test('partial DOM replacement recovers the same form history while a different path starts a separate session', async t => {

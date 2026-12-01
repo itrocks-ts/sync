@@ -1,6 +1,7 @@
 import type { FieldAddress } from '../../field-address.js'
 import { fieldUpdate }       from '../../field-address.js'
 import { valuesEqual }       from '../../field-address.js'
+import { fieldSurface }      from '../../field-surface.js'
 import type { Control }      from '../../field-value.js'
 import type { FieldValue }   from '../../field-value.js'
 import { readValue }         from '../../field-value.js'
@@ -10,7 +11,7 @@ import { Authors }           from './author.js'
 import { FieldWrites }       from './writes.js'
 import type { Write }        from './writes.js'
 
-export function fields(options: { authors?: boolean } = {}): Plugin
+export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 {
 	return {
 		name: 'fields',
@@ -112,6 +113,7 @@ export function fields(options: { authors?: boolean } = {}): Plugin
 				destroy() {
 					controller.abort()
 					authors?.prune(() => false)
+					authors?.render()
 				},
 				flush() {
 					const user     = context.user()
@@ -129,23 +131,26 @@ export function fields(options: { authors?: boolean } = {}): Plugin
 						for (const key of changed) {
 							const write = writes.winner(key)
 							if (!write) continue
+
+							const local  = write.transaction.client === context.client
+							const author = write.transaction.user ?? (local ? user : undefined)
+							const show   = (options.authors !== 'others') || (!local && (author?.id !== user?.id))
 							for (const control of addresses.controls(write.address)) {
 								if (applied.get(control) !== write) {
 									addresses.write(control, write.value)
 									applied.set(control, write)
 									observed.set(key, write.value)
 								}
-								const author = write.transaction.user ?? (
-									(write.transaction.client === context.client) ? user : undefined
-								)
-								if (author && !write.initial) {
-									authors?.paint(control, author)
-								}
-								else {
+								if (write.initial) {
 									authors?.clear(control)
+								}
+								else if (authors) {
+									const target = fieldSurface(control, form, collections.locate(control)?.element)
+									authors.set(control, target, write.transaction, show ? author : undefined)
 								}
 							}
 						}
+						authors?.render()
 					})
 				},
 				observe(records) {

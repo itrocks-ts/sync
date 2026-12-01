@@ -93,7 +93,7 @@ test('the demo shares remembered selections in the title and notes across client
 	assert.ok(await second.locator('.itrocks-sync-cursor-caret').isVisible())
 })
 
-test('the demo shares every virtually retained range in all three types of text field', async t => {
+test('the demo shares every virtually retained range in the request title and notes', async t => {
 	const browser = await openBrowser(t)
 	const url     = await serveDemo(t)
 	const page    = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -108,7 +108,7 @@ test('the demo shares every virtually retained range in all three types of text 
 
 	const remote  = second.locator('.itrocks-sync-cursor-selection')
 	const virtual = first.locator('.demo-text-selection .range')
-	for (const id of ['order-title', 'order-notes', 'delivery-details']) {
+	for (const id of ['order-title', 'order-notes']) {
 		const field = first.locator('#' + id)
 		await field.click()
 		await dragText(page, field, 1, 5)

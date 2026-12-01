@@ -116,12 +116,14 @@ npm start</code></pre>
 								d="m3.7 6.2 6.3 5.1 6.3-5.1"/>
 						</symbol>
 					</defs>
-					<g id="traffic-clients"></g>
-					<g class="traffic-server" transform="translate(280 210)">
-						<rect x="-49" y="-27" width="98" height="54" rx="12"/>
-						<text text-anchor="middle" dominant-baseline="central">Server</text>
+					<g id="traffic-graphics" visibility="hidden">
+						<g id="traffic-clients"></g>
+						<g class="traffic-server" transform="translate(280 210)">
+							<rect x="-49" y="-27" width="98" height="54" rx="12"/>
+							<text text-anchor="middle" dominant-baseline="central">Server</text>
+						</g>
+						<text id="traffic-count" x="280" y="426" text-anchor="middle"></text>
 					</g>
-					<text id="traffic-count" x="280" y="426" text-anchor="middle"></text>
 				</svg>
 				<aside class="traffic-key" aria-labelledby="traffic-key-title">
 					<h3 id="traffic-key-title">Messages</h3>

@@ -121,6 +121,17 @@ function reportSettings(ready: boolean)
 	host?.postMessage({ type: 'demo-view', ready, url: settings.href }, location.origin)
 }
 
+function showTraffic()
+{
+	// The dashboard load also waits for the initial client frames.
+	const dashboard = window.frameElement?.ownerDocument.defaultView
+	if (dashboard && (dashboard.document.readyState !== 'complete')) {
+		dashboard.addEventListener('load', () => traffic.showDiagram(), { once: true })
+		return
+	}
+	traffic.showDiagram()
+}
+
 function updateSource()
 {
 	const adapter = element<HTMLInputElement>('input:checked', adapters).value as ServerAdapter
@@ -170,5 +181,6 @@ readLanguage()
 readAdapter()
 updateSource()
 watchRuntime(renderRuntime)
+window.addEventListener('load', showTraffic, { once: true })
 refresh()
 reportSettings(true)

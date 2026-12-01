@@ -1,0 +1,22 @@
+button[data-network] {
+	align-items: center;
+	display: inline-flex;
+	justify-content: center;
+	min-height: 2.25rem;
+	padding: .38rem .68rem;
+	touch-action: manipulation;
+
+	&[aria-pressed='true'] {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: white;
+	}
+
+	.network-cross { display: none; }
+
+	&[aria-pressed='false'] {
+		background: #f0f2f1;
+		color: #62706a;
+		.network-cross { display: block; stroke: #b22331; stroke-width: 2.4; }
+	}
+}

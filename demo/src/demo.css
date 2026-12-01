@@ -69,6 +69,16 @@ button {
 	padding: 10px;
 }
 
+.network-actions {
+	align-items: center;
+	display: flex;
+	gap: .65rem;
+
+	> button { margin-inline-start: auto; }
+}
+
+.preview > .network-actions:not(:empty) { margin-block-end: .45rem; }
+
 .source > header, #order-collections header, .source-actions {
 	align-items: center;
 	display: flex;
@@ -515,6 +525,14 @@ select, textarea, .order-fields input, #delivery-details, #delivery-notes input[
 
 		marker path { fill: #25272a; }
 		.traffic-link { fill: none; stroke: #25272a; stroke-width: 1.65; }
+		.traffic-cut-client, .traffic-cut-server {
+			display: none;
+			fill: none;
+			stroke: #b22331;
+			stroke-linecap: round;
+			stroke-width: 3;
+		}
+		[data-offline-client] .traffic-cut-client, [data-offline-server] .traffic-cut-server { display: block; }
 	}
 
 	#traffic-count { fill: var(--muted); font-size: 14px; }

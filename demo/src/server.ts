@@ -2,15 +2,19 @@ import { createReadStream }     from 'node:fs'
 import { stat }                 from 'node:fs/promises'
 import { createServer }         from 'node:http'
 import type { IncomingMessage } from 'node:http'
+import type { Server }          from 'node:http'
 import type { ServerResponse }  from 'node:http'
 import type { Socket }          from 'node:net'
 import { dirname }              from 'node:path'
 import { extname }              from 'node:path'
 import { resolve }              from 'node:path'
 import { sep }                  from 'node:path'
+import type { Duplex }          from 'node:stream'
 import { fileURLToPath }        from 'node:url'
+import { WebSocketServer }      from 'ws'
 
 import { createStandaloneServer } from '../../dist/server/standalone.js'
+import { DEFAULT_PATH }         from '../../dist/shared/protocol.js'
 import { launchDemo }           from './launch.js'
 import { demoPerson }           from './people.js'
 import type { RuntimeSnapshot } from './runtime-state.js'
@@ -44,7 +48,7 @@ const assets = new Map([
 ])
 for (const file of [
 	'client-code.js', 'client.html', 'copy.js', 'dashboard-settings.js', 'dashboard.css', 'dashboard.js',
-	'demo.css', 'demo.js', 'element.js', 'example.html',
+	'demo.css', 'demo.js', 'element.js', 'example.html', 'network-button.css', 'network-button.js', 'network-control.js',
 	'panel-focus.js', 'panel-settings.js', 'people.js', 'plugin-options.js', 'preferences.js', 'runtime.js',
 	'server-code.js', 'server-view.html', 'server-view.js', 'traffic-diagram.js', 'traffic-view.js', 'traffic.js',
 	'window-tabs.js'
@@ -151,7 +155,7 @@ export function createDemoServer({ runtime, separateWebSocket }: DemoServerOptio
 		response.on('close', () => content.destroy())
 		content.pipe(response)
 	})
-	const collaboration = createStandaloneServer({
+	const sync = createStandaloneServer({
 		authorizeSession({ request, session, user }) {
 			const room = new URL(request.url ?? '/', 'http://localhost').searchParams.get('room')
 			if (room === null) {
@@ -179,14 +183,59 @@ export function createDemoServer({ runtime, separateWebSocket }: DemoServerOptio
 			return name ? { id, name } : undefined
 		},
 		onJournal: (session, stored) => traffic.updateJournal(session, stored),
-		onTraffic: traffic.observe,
-		server: separateWebSocket ? undefined : server
+		onTraffic: traffic.observe
 	})
-	const websocket = collaboration.server
-	if (separateWebSocket) {
-		server.on('upgrade', (request, socket, head) => websocket.emit('upgrade', request, socket, head))
+	const controls  = new WebSocketServer({ maxPayload: 2048, noServer: true })
+	const websocket = separateWebSocket
+		? createServer((_request, response) => response.writeHead(404).end())
+		: server
+
+	function upgrade(this: Server, request: IncomingMessage, socket: Duplex, head: Buffer)
+	{
+		const url = new URL(request.url ?? '/', 'http://localhost')
+		if (url.pathname !== DEFAULT_PATH) {
+			if (this.listenerCount('upgrade') === 1) {
+				socket.destroy()
+			}
+			return
+		}
+		if (url.searchParams.get('network') === '1') {
+			const dashboard = url.searchParams.get('dashboard')
+			const room      = url.searchParams.get('room')
+			if (!room || !/^[a-f0-9]{32}$/.test(room) || !dashboard || !/^[a-f0-9]{32}$/.test(dashboard)) {
+				socket.destroy()
+				return
+			}
+			controls.handleUpgrade(request, socket, head, control => traffic.controlNetwork(room, dashboard, control))
+			return
+		}
+		if (!traffic.acceptUpgrade(url)) {
+			socket.destroy()
+			return
+		}
+		sync.server.emit('upgrade', request, socket, head)
 	}
-	return { server, collaboration, websocket }
+
+	function close()
+	{
+		websocket.off('upgrade', upgrade)
+		websocket.off('close', close)
+		if (separateWebSocket) {
+			server.off('upgrade', upgrade)
+		}
+		sync.close()
+		for (const control of controls.clients) {
+			control.terminate()
+		}
+		controls.close()
+	}
+
+	websocket.on('upgrade', upgrade)
+	websocket.once('close', close)
+	if (separateWebSocket) {
+		server.on('upgrade', upgrade)
+	}
+	return { server, collaboration: { server: websocket, close }, websocket }
 }
 
 if (process.argv[1] && (resolve(process.argv[1]) === fileURLToPath(import.meta.url))) {

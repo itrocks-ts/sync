@@ -23,6 +23,7 @@ import { DEFAULT_PATH }              from '../../dist/shared/protocol.js'
 import { clientCode }               from './client-code.js'
 import { copy }                      from './copy.js'
 import { element }                   from './element.js'
+import { bindDetachedNetwork }       from './network-button.js'
 import { demoPerson }                from './people.js'
 import { readPlugins }               from './plugin-options.js'
 import { setPluginQuery }            from './plugin-options.js'
@@ -145,8 +146,12 @@ function renderConnection()
 function demoSyncPath()
 {
 	const query = new URLSearchParams({ person })
+	const dashboard = settings.searchParams.get('dashboard')
 	if (room) {
 		query.set('room', room)
+	}
+	if (dashboard) {
+		query.set('dashboard', dashboard)
 	}
 	return DEFAULT_PATH + '?' + query
 }
@@ -425,6 +430,8 @@ watchPreference('programmingLanguage', () => {
 })
 displayLanguage(readPreference('programmingLanguage'))
 bindPanel(element<HTMLDetailsElement>('.code-example'), settings.searchParams, 'cp', updateSettings)
+bindDetachedNetwork(host, element('.preview > .network-actions'))
+reportSettings(false)
 restart()
 watchRuntime(snapshot => {
 	discoveryFailed = Boolean(snapshot.unavailable)

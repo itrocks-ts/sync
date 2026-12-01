@@ -1,11 +1,20 @@
 import type { ClientMessage } from '../../dist/shared/protocol.js'
 import type { ServerMessage } from '../../dist/shared/protocol.js'
 
+export interface NetworkOutages
+{
+	clients: readonly number[]
+	panels: readonly number[]
+	server: boolean
+}
+
 export interface TrafficClient
 {
 	colour: string
 	id: number
 	name: string
+	offlineClient?: boolean
+	offlineServer?: boolean
 }
 
 export interface TrafficMessage

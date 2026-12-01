@@ -22,6 +22,7 @@ export interface TrafficRoute
 {
 	angle: number
 	appearing: Animation[]
+	clientCut: SVGPathElement
 	exit: SVGRectElement
 	group: SVGGElement
 	incoming: Link
@@ -29,6 +30,7 @@ export interface TrafficRoute
 	node: SVGGElement
 	outgoing: Link
 	packets: SVGGElement
+	serverCut: SVGPathElement
 	track: SVGGElement
 }
 
@@ -123,7 +125,9 @@ export function createRoute(client: TrafficClient, angle: number, id: number): T
 	const exit     = clipped(links, 'exit')
 	const incoming = link('incoming')
 	const outgoing = link('outgoing')
-	track.append(links, packets)
+	const clientCut = graphic('path', { class: 'traffic-cut-client', d: 'M-8 -11 8 11M8 -11 -8 11' })
+	const serverCut = graphic('path', { class: 'traffic-cut-server', d: 'M-8 -11 8 11M8 -11 -8 11' })
+	track.append(links, packets, clientCut, serverCut)
 
 	const node  = graphic('g', { class: 'traffic-client' })
 	const label = graphic('text', { 'dominant-baseline': 'central', 'text-anchor': 'middle' })
@@ -149,8 +153,9 @@ export function createRoute(client: TrafficClient, angle: number, id: number): T
 	group.append(track, node)
 
 	const route = {
-		angle, appearing: [], exit, group, incoming, links, node, outgoing, packets, track
+		angle, appearing: [], clientCut, exit, group, incoming, links, node, outgoing, packets, serverCut, track
 	}
+	setRouteNetwork(route, client)
 	positionRoute(route, angle)
 	return route
 }
@@ -302,8 +307,8 @@ function positionRoute(route: TrafficRoute, angle: number)
 	track.style.setProperty('--traffic-angle', angle + 'rad')
 
 	let from       = Infinity
-
-
+	let nearClient = Infinity
+	let nearServer = -Infinity
 	let to         = -Infinity
 	for (const direction of ['incoming', 'outgoing'] as const) {
 		const inward     = direction === 'incoming'
@@ -320,10 +325,13 @@ function positionRoute(route: TrafficRoute, angle: number)
 		track.style.setProperty('--traffic-' + direction + '-length', length + 'px')
 		from = Math.min(from, serverEdge)
 		to   = Math.max(to, clientEdge)
-
-
+		nearServer = Math.max(nearServer, serverEdge)
+		nearClient = Math.min(nearClient, clientEdge)
 	}
 	track.style.setProperty('--traffic-length', positionMask(route.exit, from, to) + 'px')
+	const width = nearClient - nearServer
+	route.serverCut.setAttribute('transform', 'translate(' + (nearServer + width / 4) + ' 0)')
+	route.clientCut.setAttribute('transform', 'translate(' + (nearClient - width / 4) + ' 0)')
 }
 
 export function renderTrafficLegend(list: HTMLElement)
@@ -336,6 +344,12 @@ export function renderTrafficLegend(list: HTMLElement)
 		item.append(icon, legendLabels[kind])
 		list.append(item)
 	}
+}
+
+export function setRouteNetwork(route: TrafficRoute, client: TrafficClient)
+{
+	route.group.toggleAttribute('data-offline-client', Boolean(client.offlineClient))
+	route.group.toggleAttribute('data-offline-server', Boolean(client.offlineServer))
 }
 
 function slide(target: SVGElement, from: string, to: string, options: KeyframeAnimationOptions)

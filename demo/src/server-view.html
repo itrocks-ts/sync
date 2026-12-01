@@ -5,13 +5,16 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Sync demo server</title>
 	<link rel="stylesheet" href="./demo.css">
+	<link rel="stylesheet" href="./network-button.css">
 	<script defer data-manual src="../../node_modules/prismjs/prism.js"></script>
 	<script type="module" src="./server-view.js"></script>
 </head>
 <body>
 	<main class="server-view">
 		<section class="panel" aria-labelledby="connection-title">
-			<h1 id="connection-title">WebSocket server</h1>
+			<header class="network-actions">
+				<h1 id="connection-title">WebSocket server</h1>
+			</header>
 			<p id="server-connections" role="status">Checking for connected clients…</p>
 			<pre id="server-start" hidden><code>cd @itrocks/sync/demo
 npm install

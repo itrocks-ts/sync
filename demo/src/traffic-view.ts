@@ -8,6 +8,7 @@ import { dismissRoute }           from './traffic-diagram.js'
 import { moveRoutes }             from './traffic-diagram.js'
 import { playPacket }             from './traffic-diagram.js'
 import { renderTrafficLegend }    from './traffic-diagram.js'
+import { setRouteNetwork }        from './traffic-diagram.js'
 import type { TrafficRoute }      from './traffic-diagram.js'
 import type { TrafficClient }     from './traffic.js'
 import type { TrafficMessage }    from './traffic.js'
@@ -233,6 +234,13 @@ export class TrafficView
 			this.diagram = new AbortController()
 			this.showClients(clients, false)
 			return
+		}
+
+		for (const client of clients) {
+			const route = this.routes.get(client.id)
+			if (route) {
+				setRouteNetwork(route, client)
+			}
 		}
 
 		for (const id of this.pending.keys()) {

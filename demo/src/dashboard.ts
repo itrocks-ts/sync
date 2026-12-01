@@ -1,7 +1,11 @@
+import { newId }              from '../../dist/client/identity.js'
 import { copy }               from './copy.js'
 import type { Layout }         from './dashboard-settings.js'
 import { readDashboard }      from './dashboard-settings.js'
 import { element }            from './element.js'
+import { createNetworkButton } from './network-button.js'
+import { updateNetworkButton } from './network-button.js'
+import { networkControl }     from './network-control.js'
 import { setPanelQuery }      from './panel-settings.js'
 import { people }             from './people.js'
 import { pluginOptions }      from './plugin-options.js'
@@ -26,7 +30,10 @@ interface View
 	frame: HTMLIFrameElement
 	heading: HTMLElement
 	inWindow: boolean
+	label: string
+	network: HTMLButtonElement
 	notice: HTMLElement
+	offline: boolean
 	panel: HTMLElement
 	popup: Window | null
 	returning: boolean
@@ -60,6 +67,8 @@ const room     = (shared && /^[a-f0-9]{32}$/.test(shared))
 	: Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
 settings.searchParams.set('room', room)
 settings.searchParams.delete('lang')
+const dashboardId = newId().replaceAll('-', '')
+const changeNetwork = networkControl(room, dashboardId)
 const enabled = readPlugins(settings.searchParams.get('plugins'))
 const options = new Map<PluginId, HTMLInputElement>()
 for (const { id, name, description } of pluginOptions) {
@@ -129,6 +138,7 @@ function addClient(number: number, inWindow = false, reuseVacant = false)
 	url.searchParams.set('room', room)
 	url.searchParams.set('person', person)
 	url.searchParams.set('client', label)
+	url.searchParams.set('dashboard', dashboardId)
 	if (settings.searchParams.get('cp' + number) === '1') {
 		url.searchParams.set('cp', '1')
 	}
@@ -163,6 +173,7 @@ function closePanels(closing: Iterable<[string, View]>)
 		releaseWindow(view)
 		view.returning = false
 		if (id === 'server') {
+			view.offline = false
 			closeView(view)
 			continue
 		}
@@ -179,6 +190,7 @@ function closePanels(closing: Iterable<[string, View]>)
 		settings.searchParams.delete('w' + number)
 	}
 	updateClientLimit()
+	updateNetwork()
 	updateSavedWindows()
 	layout()
 }
@@ -261,10 +273,34 @@ function updateActions(view: View)
 	element('[data-focus]', view.notice).textContent = view.popup ? 'Go to window' : 'Open window'
 	element('p', view.notice).textContent = view.popup ? 'Open in another window.' : 'Saved window.'
 	const hidden = view.frame.hidden || !view.frame.hasAttribute('src')
+	view.network.hidden = hidden && !view.inWindow
+	updateNetworkButton(view.network, view.label, view.offline)
 	for (const button of [view.detach, view.close]) {
 		button.hidden = hidden
 		button.disabled = Boolean(view.popup)
 	}
+}
+
+function reportNetwork(view: View)
+{
+	detachedTarget(view)?.postMessage({
+		type: 'demo-network-state', label: view.label, offline: view.offline
+	}, location.origin)
+}
+
+function toggleNetwork(view: View)
+{
+	view.offline = !view.offline
+	updateActions(view)
+	updateNetwork()
+	reportNetwork(view)
+}
+
+function updateNetwork()
+{
+	const panels  = clientNumbers.filter(number => views.has('client-' + number))
+	const clients = panels.filter(number => views.get('client-' + number)?.offline)
+	changeNetwork({ clients, panels, server: views.get('server')!.offline })
 }
 
 function applySelection()
@@ -429,8 +465,12 @@ function registerView(id: string, label: string, title: string, tab: HTMLElement
 	const close   = element<HTMLButtonElement>('[data-close]', panel)
 	const detach  = element<HTMLButtonElement>('[data-detach]', panel)
 	const frame   = element<HTMLIFrameElement>('iframe', panel)
+	const network = createNetworkButton(label, () => toggleNetwork(view))
 	const notice  = element('.detached', panel)
-	const view: View = { close, detach, frame, heading, inWindow, notice, panel, popup: null, returning: false, tab, title, url }
+	const view: View = {
+		close, detach, frame, heading, inWindow, label, network, notice, offline: false, panel,
+		popup: null, returning: false, tab, title, url
+	}
 	panel.id = id
 	panel.setAttribute('aria-labelledby', tab.id)
 	heading.textContent = title
@@ -438,6 +478,7 @@ function registerView(id: string, label: string, title: string, tab: HTMLElement
 	frame.title = label
 	detach.setAttribute('aria-label', 'Open ' + label + ' in new window')
 	close.setAttribute('aria-label', 'Close ' + label)
+	element('.panel-actions', panel).prepend(network)
 	views.set(id, view)
 	panel.addEventListener('focusin', () => focusSlot(id))
 	panel.addEventListener('pointerdown', () => focusSlot(id))
@@ -664,6 +705,7 @@ add.addEventListener('click', () => {
 	const number = clientNumbers.find(index => !views.has('client-' + index))
 	if (number === undefined) return
 	const tab = addClient(number, false, true)
+	updateNetwork()
 	if (split()) {
 		layout()
 		tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -684,17 +726,27 @@ function receivePanelMessage(event: MessageEvent)
 			return
 		}
 	}
-	if (event.data?.type !== 'demo-view') return
+	const type = event.data?.type
+	if ((type !== 'demo-view') && (type !== 'demo-network-toggle')) return
 	for (const [id, view] of views) {
 		const embedded = event.source === view.frame.contentWindow
 		const detached = view.popup && (event.source === detachedTarget(view))
 		if (!embedded && !detached) continue
+		if (type === 'demo-network-toggle') {
+			if (detached) {
+				toggleNetwork(view)
+			}
+			return
+		}
 		if (typeof event.data.url !== 'string') return
 		const url = new URL(event.data.url, location.href)
 		if (
 			(url.origin !== location.origin) || (url.pathname !== view.url.pathname)
 			|| (url.searchParams.get('room') !== room)
 		) return
+		if (detached) {
+			reportNetwork(view)
+		}
 		const query = settings.searchParams.get('plugins')
 		if ((id !== 'server') && (url.searchParams.get('plugins') !== query)) {
 			sendSelection(embedded ? view.frame.contentWindow : detachedTarget(view), query)

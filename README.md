@@ -209,6 +209,9 @@ Click a panel, including an empty one, to select its position. Choose a tab to s
 In a full grid, selecting a hidden tab brings it into the selected position. Visible panels can swap positions in the grid.
 
 **Open in new window** moves a panel to its own window. **Bring back here** returns it to the dashboard.
+Select the network button in a client or server panel header to cut its WebSocket connection. Select it again to
+restore the connection. A server cut applies to the whole room. **Server traffic** marks the affected links in red
+at the end where the cut was made. Changes made while disconnected sync when the connection returns.
 Double-click or hold a client's **Open in new window** button to offer to open all hidden clients in a single window
 with one tab per client. Closing a client with its cross or closing its window removes its dashboard tab.
 Double-click or hold a cross to offer to close every client. The server view stays where it is. The browser's pop-up

@@ -1,11 +1,13 @@
 import type { IncomingMessage } from 'node:http'
 import type { ServerResponse }  from 'node:http'
 import type { Socket }          from 'node:net'
+import type { WebSocket }       from 'ws'
 
 import { userColour }               from '../../dist/client/user-colour.js'
 import type { WebSocketSyncOptions } from '../../dist/server/websocket.js'
 import { demoPerson }             from './people.js'
 import { people }                 from './people.js'
+import type { NetworkOutages }   from './traffic.js'
 import type { TrafficClient }     from './traffic.js'
 import { trafficIcons }           from './traffic.js'
 import type { TrafficMessage }    from './traffic.js'
@@ -16,13 +18,21 @@ type TrafficData = TrafficMessage | TrafficStatistics | TrafficTopology
 
 interface ConnectedClient extends TrafficClient
 {
+	dashboard: string | null
 	number: number
+}
+
+interface DashboardOutages extends Pick<NetworkOutages, 'clients' | 'server'>
+{
+	dashboard: string
 }
 
 interface Room
 {
 	clients: Map<Socket, ConnectedClient>
 	forwarded: Set<string>
+	network: Map<WebSocket, DashboardOutages>
+	paused: Map<number, PausedClient>
 	statistics: TrafficStatistics
 	statisticsPending?: boolean
 	topology: TrafficTopology
@@ -33,6 +43,12 @@ interface ObservedMessage
 {
 	transactions?: unknown
 	type?: unknown
+}
+
+interface PausedClient
+{
+	client: ConnectedClient
+	expiry?: ReturnType<typeof setTimeout>
 }
 
 interface Registration
@@ -46,6 +62,23 @@ const clientLimit     = 6
 const emptyStatistics = { bytes: 0, forwarded: 0, stored: 0, transmissions: 0 }
 const heartbeat       = 15_000
 const numbers         = new Map(Object.keys(people).map((person, index) => [person, index + 1]))
+const reconnectWindow = 8000
+
+function networkState(room: Room, dashboard: string | null, number?: number)
+{
+	const requests = [...room.network.values()]
+	return {
+		offlineClient: (number !== undefined)
+			&& requests.some(state => (state.dashboard === dashboard) && state.clients.includes(number)),
+		offlineServer: requests.some(state => state.server)
+	}
+}
+
+function validNumbers(value: unknown): value is number[]
+{
+	return Array.isArray(value)
+		&& value.every(number => Number.isInteger(number) && (number >= 1) && (number <= numbers.size))
+}
 
 function messageKind(message?: ObservedMessage): TrafficMessage['kind']
 {
@@ -128,6 +161,64 @@ export class DemoTraffic
 		}
 	}
 
+	acceptUpgrade(url: URL)
+	{
+		const room = this.rooms.get(url.searchParams.get('room') ?? '')
+		if (!room?.network.size) return true
+
+		const number = numbers.get(url.searchParams.get('person') ?? 'alex')
+		const state  = networkState(room, url.searchParams.get('dashboard'), number)
+		return !state.offlineServer && !state.offlineClient
+	}
+
+	controlNetwork(id: string, dashboard: string, socket: WebSocket)
+	{
+		let room: Room | undefined
+		let alive = true
+		const timer = setInterval(() => {
+			if (!alive) {
+				socket.terminate()
+				return
+			}
+			alive = false
+			socket.ping()
+		}, heartbeat).unref()
+		socket.on('pong', () => { alive = true })
+		socket.on('error', () => socket.terminate())
+		socket.on('message', (data, binary) => {
+			if (binary) return
+
+			let state: Partial<NetworkOutages> | null
+			try {
+				state = JSON.parse(data.toString())
+			}
+			catch {
+				return
+			}
+			if (
+				!state || (typeof state.server !== 'boolean') || !validNumbers(state.clients) || !validNumbers(state.panels)
+			) return
+
+			room ??= this.room(id)
+			room.network.set(socket, { clients: state.clients, dashboard, server: state.server })
+			for (const [clientId, paused] of room.paused) {
+				if ((paused.client.dashboard !== dashboard) || state.panels.includes(paused.client.number)) continue
+				clearTimeout(paused.expiry)
+				room.paused.delete(clientId)
+			}
+			this.applyNetwork(id, room)
+			this.removeIfEmpty(id, room)
+		})
+		socket.once('close', () => {
+			clearInterval(timer)
+			if (!room) return
+
+			room.network.delete(socket)
+			this.applyNetwork(id, room)
+			this.removeIfEmpty(id, room)
+		})
+	}
+
 	resetCounters(id: string)
 	{
 		const room = this.rooms.get(id)
@@ -175,7 +266,38 @@ export class DemoTraffic
 			this.removeIfEmpty(id, room)
 		})
 		publish([response], 'topology', room.topology)
-		publish([response], 'statistics', room.clients.size ? room.statistics : emptyStatistics)
+		publish([response], 'statistics', (room.clients.size || room.paused.size) ? room.statistics : emptyStatistics)
+	}
+
+	private applyNetwork(id: string, room: Room)
+	{
+		for (const [socket, client] of room.clients) {
+			if (socket.destroyed) continue
+			const state = networkState(room, client.dashboard, client.number)
+			if (!state.offlineClient && !state.offlineServer) continue
+
+			room.paused.set(client.id, { client: { ...client, ...state } })
+			socket.destroy()
+		}
+		for (const [clientId, paused] of room.paused) {
+			const state = networkState(room, paused.client.dashboard, paused.client.number)
+			if (state.offlineClient || state.offlineServer) {
+				clearTimeout(paused.expiry)
+				paused.expiry = undefined
+				Object.assign(paused.client, state)
+			}
+			else {
+				// Keep the marked link in place while the client makes its normal retry.
+				paused.expiry ??= setTimeout(() => {
+					room.paused.delete(clientId)
+					this.resetEmptyRoom(room)
+					this.update(room)
+					this.removeIfEmpty(id, room)
+				}, reconnectWindow).unref()
+			}
+		}
+		this.resetEmptyRoom(room)
+		this.update(room)
 	}
 
 	private clearCounters(room: Room)
@@ -191,7 +313,7 @@ export class DemoTraffic
 		room.statisticsPending = true
 		queueMicrotask(() => {
 			room.statisticsPending = false
-			publish(room.viewers, 'statistics', room.clients.size ? room.statistics : emptyStatistics)
+			publish(room.viewers, 'statistics', (room.clients.size || room.paused.size) ? room.statistics : emptyStatistics)
 		})
 	}
 
@@ -205,8 +327,17 @@ export class DemoTraffic
 		const number = numbers.get(person)
 		if (!id || !/^[a-f0-9]{32}$/.test(id) || !name || !number) return
 
-		const room   = this.room(id)
-		const client = { colour: userColour({ id: person, name }), id: ++ this.nextClient, name, number }
+		const dashboard = params.get('dashboard')
+		const room      = this.room(id)
+		const paused    = [...room.paused.values()].find(({ client }) =>
+			(client.dashboard === dashboard) && (client.number === number))
+		const client = {
+			colour: userColour({ id: person, name }), dashboard, id: paused?.client.id ?? ++ this.nextClient, name, number
+		}
+		if (paused) {
+			clearTimeout(paused.expiry)
+			room.paused.delete(client.id)
+		}
 		this.registered.set(socket, { client, id, room })
 		room.clients.set(socket, client)
 		this.update(room)
@@ -214,14 +345,14 @@ export class DemoTraffic
 
 	private removeIfEmpty(id: string, room: Room)
 	{
-		if (room.clients.size || room.viewers.size || room.statistics.stored) return
+		if (room.clients.size || room.network.size || room.paused.size || room.viewers.size || room.statistics.stored) return
 
 		this.rooms.delete(id)
 	}
 
 	private resetEmptyRoom(room: Room)
 	{
-		if (room.clients.size) return
+		if (room.clients.size || room.paused.size) return
 
 		this.clearCounters(room)
 	}
@@ -233,6 +364,8 @@ export class DemoTraffic
 			room = {
 				clients: new Map(),
 				forwarded: new Set(),
+				network: new Map(),
+				paused: new Map(),
 				statistics: { ...emptyStatistics },
 				topology: { clients: [], count: 0 },
 				viewers: new Set()
@@ -244,11 +377,15 @@ export class DemoTraffic
 
 	private update(room: Room)
 	{
-		const clients = [...room.clients.values()]
+		const routes = new Map([...room.clients.values()].map(client => [client.id, client]))
+		for (const [id, { client }] of room.paused) {
+			routes.set(id, client)
+		}
+		const clients = [...routes.values()]
 			.sort((first, second) => (first.number - second.number) || (first.id - second.id))
 			.slice(0, clientLimit)
-			.map(({ colour, id, name }) => ({ colour, id, name }))
-		room.topology = { clients, count: room.clients.size }
+			.map(({ colour, id, name, offlineClient, offlineServer }) => ({ colour, id, name, offlineClient, offlineServer }))
+		room.topology = { clients, count: routes.size }
 		publish(room.viewers, 'topology', room.topology)
 		this.publishStatistics(room)
 	}

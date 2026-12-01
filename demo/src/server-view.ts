@@ -1,5 +1,6 @@
 import { copy }                 from './copy.js'
 import { element }              from './element.js'
+import { bindDetachedNetwork }  from './network-button.js'
 import './panel-focus.js'
 import { bindPanel }            from './panel-settings.js'
 import { readPreference }       from './preferences.js'
@@ -33,6 +34,7 @@ let   latest: RuntimeSnapshot | undefined
 
 bindPanel(element<HTMLDetailsElement>('.code-example'), params, 'scp', () => reportSettings(false))
 bindPanel(trafficPanel, params, 'stp', () => reportSettings(false))
+bindDetachedNetwork(host, element('.network-actions'))
 const traffic = new TrafficView(trafficPanel, params.get('room'), candidate)
 
 function describe(runtime: RuntimeSnapshot, server: ServerRecord | undefined)

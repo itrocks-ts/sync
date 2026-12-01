@@ -204,8 +204,8 @@ In a full grid, selecting a hidden tab brings it into the selected position. Vis
 **Open in new window** moves a panel to its own window. **Bring back here** returns it to the dashboard.
 Double-click or hold a client's **Open in new window** button to offer to open all hidden clients in a single window
 with one tab per client. Closing a client with its cross or closing its window removes its dashboard tab.
-Double-click or hold a cross to offer to close every client and the server view. The browser's pop-up settings may
-require permission to open a separate window.
+Double-click or hold a cross to offer to close every client. The server view stays where it is. The browser's pop-up
+settings may require permission to open a separate window.
 
 The dashboard URL keeps the selected plugins and panel positions. **Copy demo link to clipboard** in the
 top-right corner shares these settings. `c1=1` places client 1 in the first panel, `c8=` leaves client 8 out

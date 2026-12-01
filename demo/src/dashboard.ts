@@ -620,7 +620,7 @@ applySelection()
 layout()
 closeAllDialog.addEventListener('close', () => {
 	if (closeAllDialog.returnValue !== 'close') return
-	closePanels(views)
+	closePanels([...views].filter(([id]) => id !== 'server'))
 	add.focus()
 })
 openHidden.addEventListener('submit', event => {

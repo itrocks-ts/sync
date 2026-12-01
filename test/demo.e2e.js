@@ -415,7 +415,7 @@ test('copied layouts omit closed clients and restore the remaining numbers, incl
 	assert.equal(new URL(restored.url()).searchParams.get('c1'), '1')
 })
 
-test('a double click or long press on a cross offers to close all panels and windows', async t => {
+test('a double click or long press closes all clients and leaves the server view in place', async t => {
 	const browser = await openBrowser(t)
 	const base = await serveDemo(t)
 	const page = await browser.newPage()
@@ -425,13 +425,14 @@ test('a double click or long press on a cross offers to close all panels and win
 	await page.getByRole('button', { name: 'Open Client 2 in new window' }).click()
 	const popup = await opened
 	await page.getByRole('button', { name: 'Bring back here' }).waitFor()
-	const dialog = page.getByRole('dialog', { name: 'Close all panels?' })
+	const dialog = page.getByRole('dialog', { name: 'Close all clients?' })
 	await page.getByRole('button', { name: 'Close Client 1' }).dblclick()
 	await dialog.getByRole('button', { name: 'Cancel' }).click()
 	await dialog.waitFor({ state: 'hidden' })
 	assert.equal(await page.getByRole('tab').count(), 4)
 	assert.equal(popup.isClosed(), false)
 
+	const source = await page.locator('#server iframe').getAttribute('src')
 	const box = await page.getByRole('button', { name: 'Close Server' }).boundingBox()
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
 	await page.mouse.down()
@@ -440,11 +441,21 @@ test('a double click or long press on a cross offers to close all panels and win
 	await dialog.getByRole('button', { name: 'Close all' }).click()
 	await eventually(async () => popup.isClosed() && ((await page.getByRole('tab').count()) === 1),
 		'All clients and their detached window are closed')
-	assert.equal(await page.locator('#server iframe').getAttribute('src'), null)
-	assert.equal(new URL(page.url()).searchParams.get('s'), '')
+	assert.equal(await page.locator('#server iframe').getAttribute('src'), source)
+	assert.equal(new URL(page.url()).searchParams.get('s'), '4')
 	assert.equal([...new URL(page.url()).searchParams.keys()].some(key => /^(?:c|w)\d+$/.test(key)), false)
-	await page.getByRole('tab', { name: 'Server', exact: true }).click()
 	await page.frameLocator('#server iframe').getByRole('heading', { name: 'WebSocket server' }).waitFor()
+	await page.getByRole('button', { name: 'Add client' }).click()
+	const detached = page.waitForEvent('popup')
+	await page.getByRole('button', { name: 'Open Server in new window' }).click()
+	const server = await detached
+	errorsIn(t, server)
+	await server.getByRole('heading', { name: 'WebSocket server' }).waitFor()
+	await page.getByRole('button', { name: 'Close Client 1' }).dblclick()
+	await dialog.getByRole('button', { name: 'Close all' }).click()
+	await page.getByRole('tab', { name: 'Client 1', exact: true }).waitFor({ state: 'detached' })
+	assert.equal(server.isClosed(), false)
+	assert.equal(new URL(page.url()).searchParams.has('ws'), true)
 })
 
 test('the open button groups only hidden clients in one tabbed window after confirmation', async t => {

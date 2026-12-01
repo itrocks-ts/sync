@@ -9,7 +9,7 @@ import { userColour }              from '../../user-colour.js'
 interface Edit
 {
 	transaction: Transaction
-	user?: User
+	user: User
 }
 
 export class Authors
@@ -33,12 +33,12 @@ export class Authors
 		this.dirty.add(target)
 	}
 
-	prune(keep: (control: Control) => boolean): void
+	destroy(): void
 	{
 		for (const control of this.targets.keys()) {
-			if (keep(control)) continue
 			this.clear(control)
 		}
+		this.render()
 	}
 
 	render(): void
@@ -50,7 +50,7 @@ export class Authors
 					latest = edit
 				}
 			}
-			if (latest?.user) {
+			if (latest) {
 				paintAuthorBackground(target, userColour(latest.user))
 			}
 			else {
@@ -60,7 +60,7 @@ export class Authors
 		this.dirty.clear()
 	}
 
-	set(control: Control, target: HTMLElement, transaction: Transaction, user?: User): void
+	set(control: Control, target: HTMLElement, transaction: Transaction, user: User): void
 	{
 		if (this.targets.get(control) !== target) {
 			this.clear(control)

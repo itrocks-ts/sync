@@ -15,7 +15,7 @@ browser once with `npx playwright install chromium`. The test servers listen on 
 | `npm run test:functional`    | WebSocket, Fastify, Express, access, acknowledgements, presence and recovery. |
 | `npm run test:e2e`           | Demo workflows, including standby takeover through the local launcher.        |
 | `npm run test:browser`       | Browser client and plugin scenarios, including recovery and multi-user focus. |
-| `npm run test:matrix`        | 512 plugin subsets with two clients and applicable saved-copy replay.         |
+| `npm run test:matrix`        | 1024 plugin subsets with two clients and applicable saved-copy replay.        |
 | `npm run test:cross-browser` | Chromium and Firefox editing the same form, with DOM comparison.              |
 | `npm run test:visual`        | DOM and captures on mobile and desktop, plus remote focus rendering.          |
 | `npm run test:all`           | All suites, including the mixed-engine session.                               |

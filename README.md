@@ -42,11 +42,11 @@ dispatching an `input` or `change` event. Native form resets are observed automa
 ## Choose plugins and collections
 
 ```js
-import { cursor, fields, focus, naming, range, rows, sync } from '@itrocks/sync/client'
+import { cursor, fields, focus, hilight, naming, range, rows, sync } from '@itrocks/sync/client'
 
 sync({
   endpoint: '/workshop/@itrocks/sync',
-  plugins: [cursor(), fields(), focus(), range(), rows(), naming()]
+  plugins: [cursor(), fields(), focus(), hilight(), naming(), range(), rows()]
 })
 ```
 
@@ -55,10 +55,10 @@ connects to `/@itrocks/sync` on the same host and port as the page. `server` is 
 `selector` filters forms and defaults to `form`.
 `debounce` defaults to `0`.
 Set a positive number of milliseconds to group successive edits to the same field before sending.
-`onStatus(status)` receives `connecting`, `connected` and `disconnected` as
-the WebSocket connection changes. Leave `plugins` out to enable all seven, or pass an empty array to disable all
-functional plugins. `ignore` is a CSS selector for controls to exclude. Set `session(form)` when the
-application already has a stable room identifier for the selected form. Return an empty string to skip that form.
+`onStatus(status)` receives `connecting`, `connected` and `disconnected` as the WebSocket connection changes.
+Leave `plugins` out to enable the eight default plugins, or pass an empty array to disable all functional plugins.
+`ignore` is a CSS selector for controls to exclude. Set `session(form)` when the application already has a stable
+room identifier for the selected form. Return an empty string to skip that form.
 
 Use `inputPairs: '.object-lookup'` to share a text or search input with its adjacent named hidden input. Sync sends
 the displayed label and hidden value together, and uses the hidden input's name when the visible input has no name.
@@ -68,31 +68,48 @@ values are applied.
 
 | Factory            | Behaviour                                                                                |
 | ------------------ | ---------------------------------------------------------------------------------------- |
-| `fields()`         | Shares values and tints edited fields with the last editor's colour.                      |
-| `focus()`          | Displays remote focus as a coloured border and a badge with the user's initials.         |
-| `cursor()`         | Shows the precise text cursor position of each remote user. Optional.                     |
-| `range()`          | Highlights the text ranges selected by remote users. Optional.                           |
-| `rows()`           | Shares row insertion and removal. `fields()` populates shared values on new rows.        |
-| `rowOrder()`       | Shares the order of existing rows independently of insertion and removal.                |
 | `columnOrder()`    | Shares the order of columns independently of row order.                                  |
+| `cursor()`         | Shows the precise text cursor position of each remote user. Optional.                    |
+| `fields()`         | Shares edited field values.                                                              |
+| `focus()`          | Displays remote focus as a coloured border and a badge with the user's initials.         |
+| `hilight()`        | Tints fields changed by other people. Requires `fields()`.                               |
 | `naming()`         | Allocates HTML indices, updates label and ID references, and resolves naming collisions. |
+| `presence()`       | Lists other people in the current form, even without field focus. Optional.              |
+| `range()`          | Highlights the text ranges selected by remote users. Optional.                           |
 | `reconciliation()` | Matches historical identities against the complete editable values of reloaded rows.     |
+| `rowOrder()`       | Shares the order of existing rows independently of insertion and removal.                |
+| `rows()`           | Shares row insertion and removal. `fields()` populates shared values on new rows.        |
 
-Use `fields({ authors: 'others' })` to tint only edits by other people, as in the demo.
-Use `fields({ authors: false })` to turn off the tint.
+With `hilight()`, a field takes the colour of the other person who last edited it if its value differs from what
+your form loaded or what you last entered. Your own edit clears the colour and sets a new reference value.
+The colour also clears when anyone restores the reference value.
 The edit tint and the focus outline start at the field and use the first bordered element, list item, table cell
 or collection item they encounter. If none is found before reaching the form, they use the field itself.
-When several fields share a surface, its tint represents the most recent edit on that surface.
+When several tinted fields share a surface, it uses the colour of the most recent of those edits.
 
 Configure the local display with `focus({ badge: true, border: false, caret: false })`. The three options default to
 `true`. `badge` shows initials and a name tooltip, `border` shows the coloured border, and `caret` controls the
-blinking text cursor when `cursor()` is enabled. Selection highlights and outgoing presence keep working with these
+remote text cursor when `cursor()` is enabled. Selection highlights and outgoing presence keep working with these
 options. Use `onPresence(participants, form)` to receive presence updates for the form.
 
+Add a container such as `<div class="participants"></div>` inside each synchronised form and enable the presence plugin.
+
+```js
+import { defaultPlugins, presence, sync } from '@itrocks/sync/client'
+
+sync({ plugins: [...defaultPlugins(), presence({ selector: '.participants' })] })
+```
+
+The selector finds the first matching element inside each form and finds a replacement if the element is removed.
+The plugin adds one badge per other person in the same room and removes it when their last connection leaves.
+Each badge uses the same initials and colour as the focus badge and shows the person's name as a tooltip.
+Style the selected element to set the badge spacing and layout. The badge elements use the
+`.itrocks-sync-presence-badge` class.
+
 Enable `cursor()` and `range()` independently or add both with `[...defaultPlugins(), cursor(), range()]`. Both work
-in text inputs, textareas and contenteditable controls. The cursor disappears when its field or window loses focus.
-It blinks unless the browser requests reduced motion. Hold Ctrl or Command while dragging to add a separate range in
-the same field. Sync shares every range and draws any extra highlights the browser does not display. Multiple ranges
+in text inputs, textareas and contenteditable controls. The remote cursor stays solid and disappears when its field
+or window loses focus. Hold Ctrl or Command while dragging to add a separate range in the same field.
+Sync shares every range and draws any extra highlights the browser does not display. Multiple ranges
 stay shared when switching windows. A single range clears when its window loses focus. Cursors and selections clear
 on disconnect and stay out of the edit journal.
 Focus, cursor and range messages carry field addresses as JSON objects when both peers support structured presence.
@@ -141,9 +158,9 @@ possible to make the identity independent of editable values and their ordering.
 ## it.rocks integration
 
 Install `@itrocks/sync` in a standard it.rocks application running a framework version with Sync support.
-The framework applies collaboration with cursors and selections to existing record editors using their existing
-selectors, Fastify server and authenticated session. See the [it.rocks setup](docs/dependencies.md#itrocks) for
-configuration.
+The framework adds participant badges, cursors and selections to existing record editors using their existing
+selectors, Fastify server and authenticated session. See the [it.rocks setup](docs/dependencies.md#itrocks)
+for configuration.
 
 ## Standalone applications
 
@@ -198,6 +215,7 @@ The development launcher rebuilds and restarts the server after a successful bui
 Open the printed URL, normally `http://127.0.0.1:3001/`. Two clients share a supplies request. Client 1 and Client 2
 are stacked on the left, and the server fills the height on the right. Change the title in one client and check it
 in the other.
+Each client shows the other person's badge to the right of **Request title** when **Presence** is enabled.
 The **Server** panel lists and counts the clients connected to the session. **Server traffic** starts open and shows
 messages moving between the server and up to six connected clients, selected by client number.
 It shows how many distinct changes the server has forwarded, how many WebSocket messages it has exchanged and how
@@ -249,8 +267,9 @@ parameter, using its number.
 Opening the copied link starts a new collaboration room with those settings.
 
 Select plugins independently in the dashboard's left-hand menu. The selection applies to its embedded and detached
-clients. **focus** shows the field, **cursor** shows the exact position in the text, and **range** highlights selected
-text. Try these plugins in the request title or notes.
+clients. **fields** shares values and **hilight** colours values changed by someone else. **focus** shows the active
+field, **cursor** shows the exact position in the text, and **range** highlights selected text. Try these plugins in
+the request title or notes.
 Hold Ctrl or Command while dragging to add a separate range. The demo keeps sharing all ranges when you switch
 panels. Collection plugins
 show a table of requested items and a list of delivery instructions. Use **Client code** to see the current

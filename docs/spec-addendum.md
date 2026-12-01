@@ -292,7 +292,7 @@ Les plugins doivent recevoir les notifications de cycle de vie nécessaires à l
 
 Le front doit utiliser de véritables plugins fonctionnels, activables indépendamment lorsque leurs dépendances le permettent.
 
-La V1 comprend **sept plugins**.
+Les plugins standard sont activés par défaut.
 
 ### 7.1. `fields`
 
@@ -305,9 +305,6 @@ Responsabilités :
 - Production des transactions de valeur.
 - Application des valeurs distantes.
 - Préservation du curseur lorsque possible.
-- Coloration du fond selon le dernier auteur.
-
-La coloration doit être isolée dans un module de rendu spécifique, désactivable sans désactiver la synchronisation des valeurs.
 
 Ce plugin doit pouvoir fonctionner seul, sans aucun plugin de collection.
 
@@ -438,6 +435,12 @@ Commencer par une réconciliation simple, testable et conforme au cahier des cha
 
 Ne pas introduire prématurément une infrastructure algorithmique sophistiquée.
 
+### 7.8. `hilight`
+
+Le plugin colore le champ avec la couleur du dernier auteur si cet auteur est une autre personne et que la valeur
+diffère de celle chargée dans le formulaire ou de la dernière valeur saisie par l'utilisateur local. Une modification
+locale ou le rétablissement de cette valeur de référence efface la couleur.
+
 ## 8. Dépendances entre plugins
 
 Les plugins doivent être aussi indépendants que possible, sans dupliquer les services communs.
@@ -446,6 +449,7 @@ Principes :
 
 - `fields` fonctionne sans les plugins de collections.
 - `focus` peut être désactivé indépendamment.
+- `hilight` reçoit les changements de `fields` et peut être désactivé indépendamment.
 - `rows` fournit les changements structurels des collections.
 - `row-order` et `column-order` sont indépendants l'un de l'autre.
 - `naming` enrichit la gestion des collections sans être imposé aux applications possédant déjà un nommage adapté.

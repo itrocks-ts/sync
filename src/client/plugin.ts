@@ -5,12 +5,23 @@ import type { Transaction } from '../shared/protocol.js'
 import type { User }        from '../shared/protocol.js'
 import type { Collections } from './collections.js'
 import type { FieldAddresses } from './field-address.js'
+import type { Control }     from './field-value.js'
 import type { FieldValue }  from './field-value.js'
+
+export interface FieldChange
+{
+	initial     : boolean
+	previous    : FieldValue
+	transaction : Transaction
+	value       : FieldValue
+}
 
 export interface Lifecycle
 {
 	cursor?(client: string, position: CursorPosition | null): void
 	destroy?(): void
+	/** Receives the values before and after a field write. An omitted change clears the field's applied write. */
+	fieldChanged?(control: Control, change?: FieldChange): void
 	flush?(source: 'local' | 'remote'): void
 	observe?(records: MutationRecord[]): void
 	prepare?(transaction: Transaction): void
@@ -34,6 +45,7 @@ export interface PluginContext
 	form        : HTMLFormElement
 	changed(): void
 	cursor(position: CursorPosition | null): void
+	fieldChanged?(control: Control, change?: FieldChange): void
 	focus(field: string | null): void
 	history(): readonly Transaction[]
 	mute(change: () => void): void

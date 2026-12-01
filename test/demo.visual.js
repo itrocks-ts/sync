@@ -24,7 +24,7 @@ async function view(page)
 
 for (const width of [1120, 390]) {
 	test('demo DOM and rendered table converge after remote edits at ' + width + ' px', async t => {
-		const plugins = 'fields,rows,row-order,column-order,naming,reconciliation'
+		const plugins = 'fields,hilight,rows,row-order,column-order,naming,reconciliation'
 		const { first, second } = await openPair(t, ['alex', 'sam'].map(person =>
 			'/client.html?person=' + person + '&plugins=' + plugins))
 		for (const page of [first, second]) {

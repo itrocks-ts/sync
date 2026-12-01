@@ -10,8 +10,10 @@ import { columnOrder }               from '../../dist/client/index.js'
 import type { ConnectionStatus }     from '../../dist/client/index.js'
 import { fields }                    from '../../dist/client/index.js'
 import { focus }                     from '../../dist/client/index.js'
+import { hilight }                   from '../../dist/client/index.js'
 import { naming }                    from '../../dist/client/index.js'
 import type { Plugin }               from '../../dist/client/index.js'
+import { presence }                  from '../../dist/client/index.js'
 import { reconciliation }            from '../../dist/client/index.js'
 import { rowOrder }                  from '../../dist/client/index.js'
 import { rows }                      from '../../dist/client/index.js'
@@ -25,6 +27,7 @@ import { copy }                      from './copy.js'
 import { element }                   from './element.js'
 import { bindDetachedNetwork }       from './network-button.js'
 import { demoPerson }                from './people.js'
+import { presenceSelector }          from './plugin-options.js'
 import { readPlugins }               from './plugin-options.js'
 import { setPluginQuery }            from './plugin-options.js'
 import { readPreference }           from './preferences.js'
@@ -51,10 +54,10 @@ declare global
 	}
 }
 
-const demoFocus = rememberFocus(focus())
+const demoFocus = withDemoNames(rememberFocus(focus()))
 const factories = {
-	columnOrder, cursor: () => rememberedCursor(textSelection), fields: () => fields({ authors: 'others' }),
-	focus: () => demoFocus, naming,
+	columnOrder, cursor: () => rememberedCursor(textSelection), fields, focus: () => demoFocus, hilight,
+	naming, presence: () => withDemoNames(presence({ selector: presenceSelector })),
 	range: () => rememberedRange(textSelection), reconciliation, rowOrder, rows
 }
 const initial = [
@@ -295,14 +298,6 @@ function rememberFocus(plugin: Plugin): Plugin
 				flush(source) {
 					report()
 					lifecycle.flush?.(source)
-				},
-				presence(participants, self) {
-					// A running demo server may still report names from an earlier catalogue.
-					lifecycle.presence?.(participants.map(participant => {
-						const name = demoPerson(participant.user.id)
-						if (!name || (name === participant.user.name)) return participant
-						return { ...participant, user: { ...participant.user, name } }
-					}), self)
 				}
 			}
 		}
@@ -366,6 +361,27 @@ async function showHTML()
 		exampleHTML = undefined
 		if (htmlLanguage.checked) {
 			source.textContent = 'Could not load the HTML example.'
+		}
+	}
+}
+
+function withDemoNames(plugin: Plugin): Plugin
+{
+	return {
+		name: plugin.name,
+		init(context) {
+			const lifecycle = plugin.init(context)
+			return {
+				...lifecycle,
+				presence(participants, self) {
+					// A running demo server may still report names from an earlier catalogue.
+					lifecycle.presence?.(participants.map(participant => {
+						const name = demoPerson(participant.user.id)
+						if (!name || (name === participant.user.name)) return participant
+						return { ...participant, user: { ...participant.user, name } }
+					}), self)
+				}
+			}
 		}
 	}
 }

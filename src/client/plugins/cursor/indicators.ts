@@ -159,11 +159,6 @@ export class CursorIndicators
 		const caret = this.createBlock('itrocks-sync-cursor-caret')
 		caret.style.background = 'currentColor'
 		container.append(caret)
-		if (!this.window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			caret.animate([{ opacity: 1 }, { opacity: 0 }], {
-				duration: 1100, easing: 'steps(2, jump-none)', iterations: Infinity
-			})
-		}
 		return caret
 	}
 

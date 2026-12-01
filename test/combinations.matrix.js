@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { errorsIn, eventually, observeWire, openBrowser, serveDemo } from './browser-helpers.js'
 
-const plugins = ['fields', 'focus', 'rows', 'rowOrder', 'columnOrder', 'naming', 'reconciliation', 'range', 'cursor']
+const plugins = ['fields', 'focus', 'rows', 'rowOrder', 'columnOrder', 'naming', 'reconciliation', 'range', 'cursor', 'hilight']
 const fixture = `
 	<input id="title" value="Original">
 	<table>
@@ -24,7 +24,7 @@ const fixture = `
 	</tr></template>
 `
 
-test('all 512 combinations of the nine plugins work through the public browser API', { timeout: 240_000 }, async t => {
+test('all 1024 combinations of ten plugins work through the public browser API', { timeout: 480_000 }, async t => {
 	const browser = await openBrowser(t)
 	const url = await serveDemo(t, { '/matrix': '<body></body>' })
 	const [first, second] = await Promise.all([browser.newPage(), browser.newPage()])
@@ -91,6 +91,7 @@ test('all 512 combinations of the nine plugins work through the public browser A
 
 			const expected = {
 				title: selected.includes('fields') ? 'Changed' : 'Original',
+				tinted: selected.includes('fields') && selected.includes('hilight'),
 				rowOrder: selected.includes('rowOrder') ? 'b,a' : 'a,b',
 				columnOrder: selected.includes('columnOrder') ? 'amount' : 'item',
 				rowCount: selected.includes('rows') ? 3 : 2,
@@ -105,6 +106,7 @@ test('all 512 combinations of the nine plugins work through the public browser A
 					const entries = document.querySelector('#entries')
 					return {
 						title: document.querySelector('#title').value,
+						tinted: Boolean(document.querySelector('#title').style.backgroundColor),
 						rowOrder: [...entries.querySelectorAll('[data-id]')].map(row => row.dataset.id).join(','),
 						columnOrder: document.querySelector('thead th').dataset.syncColumn,
 						rowCount: entries.rows.length,

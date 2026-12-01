@@ -32,11 +32,14 @@ test('the example files share a form between a file URL and an HTTP page', async
 
 	const html = await readFile(new URL('../demo/dist/example.html', import.meta.url), 'utf8')
 	const scripts = {
-		'client.js': clientCode(['rows', 'fields', 'cursor'], false),
+		'client.js': clientCode(['rows', 'fields', 'cursor', 'presence', 'hilight'], false),
 		'index.html': html,
 		'server.mjs': serverCode('standalone', false)
 	}
-	assert.match(scripts['client.js'], /plugins\s*: \[cursor\(\), fields\(\), rows\(\)\]/)
+	const plugins = ['cursor()', 'fields()', 'hilight()', "presence({ selector: '#participants' })", 'rows()']
+	for (const call of plugins) {
+		assert.ok(scripts['client.js'].includes('    ' + call + ','))
+	}
 	await Promise.all(Object.entries(scripts).map(([name, code]) =>
 		writeFile(join(folder, name), code.replaceAll('3001', String(port)))))
 	const child = spawn(process.execPath, ['server.mjs'], { cwd: folder, stdio: 'inherit' })
@@ -54,6 +57,7 @@ test('the example files share a form between a file URL and an HTTP page', async
 	const wires = [local, served].map(observeWire)
 	await Promise.all([local.goto(pathToFileURL(join(folder, 'index.html')).href), served.goto(site)])
 	await eventually(() => wires.every(wire => wire.some(message => message.type === 'history')), 'Both forms join')
+	await Promise.all([local, served].map(page => page.locator('#participants > [title]').waitFor()))
 	await local.getByLabel('Request title').fill('Edit from the local file')
 	await eventually(async () => await served.getByLabel('Request title').inputValue() === 'Edit from the local file',
 		'The served form receives the edit from the local file')

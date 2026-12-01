@@ -1,24 +1,21 @@
 import type { FieldAddress } from '../../field-address.js'
 import { fieldUpdate }       from '../../field-address.js'
 import { valuesEqual }       from '../../field-address.js'
-import { fieldSurface }      from '../../field-surface.js'
 import type { Control }      from '../../field-value.js'
 import type { FieldValue }   from '../../field-value.js'
 import { readValue }         from '../../field-value.js'
 import { changesFieldStructure } from '../../observation.js'
 import type { Plugin }       from '../../plugin.js'
-import { Authors }           from './author.js'
 import { FieldWrites }       from './writes.js'
 import type { Write }        from './writes.js'
 
-export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
+export function fields(): Plugin
 {
 	return {
 		name: 'fields',
 		init(context) {
-			const { addresses, collections, form } = context
+			const { addresses, collections, fieldChanged, form } = context
 			const controller = new AbortController()
-			const authors    = options.authors === false ? undefined : new Authors()
 			const applied    = new WeakMap<Control, Write>()
 			const original   = new WeakMap<Control, FieldValue>()
 			const observed   = new Map<string, FieldValue>()
@@ -26,7 +23,6 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 			const document   = form.ownerDocument
 			let   targetsChanged = true
 			let   revision       = collections.revision
-			let   self           = context.user()
 
 			function valueOf(address: FieldAddress, control: Control): FieldValue
 			{
@@ -36,7 +32,7 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 				return addresses.read(control)
 			}
 
-			function observe(control: Control, change: boolean): void
+			function observe(control: Control, modified: boolean): void
 			{
 				const address = addresses.address(control)
 				if (!address) return
@@ -45,13 +41,20 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 				if (!original.has(control)) {
 					original.set(control, addresses.read(control))
 				}
-				if (observed.has(key) && (!change || valuesEqual(observed.get(key), value))) return
+				const previous = observed.get(key)
+				if ((previous !== undefined) && (!modified || valuesEqual(previous, value))) return
 				observed.set(key, value)
-				if (!change) return
+				if (!modified) return
 
 				const update      = { address, value }
 				const transaction = context.publish('field', update, key)
 				const write       = writes.add(update, transaction)
+				const change      = {
+					initial: false,
+					previous: (previous === undefined) ? value : previous,
+					transaction,
+					value
+				}
 				for (const target of addresses.controls(address)) {
 					if (writes.winner(key) === write && (write.transaction === transaction)) {
 						applied.set(target, write)
@@ -59,6 +62,7 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 					else {
 						applied.delete(target)
 					}
+					fieldChanged?.(target, change)
 				}
 				context.changed()
 			}
@@ -88,6 +92,7 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 							observed.set(key, valueOf(address, control))
 						}
 						applied.delete(control)
+						fieldChanged?.(control)
 					}
 					observe(control, false)
 				}
@@ -96,7 +101,6 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 						observed.delete(key)
 					}
 				}
-				authors?.prune(element => applied.has(element) && addresses.owns(element))
 			}
 
 			document.addEventListener('input', input, { signal: controller.signal })
@@ -112,17 +116,13 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 			return {
 				destroy() {
 					controller.abort()
-					authors?.prune(() => false)
-					authors?.render()
 				},
 				flush() {
-					const user     = context.user()
 					const rebound  = revision !== collections.revision
 					const refresh  = targetsChanged || rebound
-					const changed  = writes.refresh(collections.revision, refresh || (self !== user))
+					const changed  = writes.refresh(collections.revision, refresh)
 					targetsChanged = false
 					revision       = collections.revision
-					self           = user
 					if (!changed.length && !refresh) return
 					context.mute(() => {
 						if (refresh) {
@@ -132,25 +132,23 @@ export function fields(options: { authors?: boolean | 'others' } = {}): Plugin
 							const write = writes.winner(key)
 							if (!write) continue
 
-							const local  = write.transaction.client === context.client
-							const author = write.transaction.user ?? (local ? user : undefined)
-							const show   = (options.authors !== 'others') || (!local && (author?.id !== user?.id))
-							for (const control of addresses.controls(write.address)) {
-								if (applied.get(control) !== write) {
-									addresses.write(control, write.value)
-									applied.set(control, write)
-									observed.set(key, write.value)
-								}
-								if (write.initial) {
-									authors?.clear(control)
-								}
-								else if (authors) {
-									const target = fieldSurface(control, form, collections.locate(control)?.element)
-									authors.set(control, target, write.transaction, show ? author : undefined)
+							const controls = addresses.controls(write.address).filter(control => applied.get(control) !== write)
+							if (!controls.length) continue
+
+							const previous = fieldChanged && valueOf(write.address, controls[0])
+							for (const control of controls) {
+								addresses.write(control, write.value)
+								applied.set(control, write)
+							}
+							observed.set(key, write.value)
+							if (previous !== undefined) {
+								const value  = valueOf(write.address, controls[0])
+								const change = { initial: write.initial, previous, transaction: write.transaction, value }
+								for (const control of controls) {
+									fieldChanged?.(control, change)
 								}
 							}
 						}
-						authors?.render()
 					})
 				},
 				observe(records) {

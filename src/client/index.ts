@@ -13,7 +13,9 @@ import { columnOrder }          from './plugins/column-order/index.js'
 import { cursor }               from './plugins/cursor/index.js'
 import { fields }               from './plugins/fields/index.js'
 import { focus }                from './plugins/focus/index.js'
+import { hilight }              from './plugins/hilight/index.js'
 import { naming }               from './plugins/naming/index.js'
+import { presence }             from './plugins/presence/index.js'
 import { range }                from './plugins/range/index.js'
 import { reconciliation }       from './plugins/reconciliation/index.js'
 import { rowOrder }             from './plugins/row-order/index.js'
@@ -24,13 +26,14 @@ import { Transport }            from './transport.js'
 export type { CollectionOptions, RowCreation }           from './collections.js'
 export type { FieldValue }                  from './field-value.js'
 export type { InputPairOptions }            from './field-address.js'
-export type { Lifecycle, Plugin, PluginContext } from './plugin.js'
+export type { FieldChange, Lifecycle, Plugin, PluginContext } from './plugin.js'
 export type { FocusOptions }                 from './plugins/focus/index.js'
 export type { FindNamingIndex, NamingIndex } from './plugins/naming/index.js'
+export type { PresenceOptions }              from './plugins/presence/index.js'
 export type { MatchRows, RowAssociation, RowSnapshot } from './plugins/reconciliation/index.js'
 export type { ConnectionStatus }            from './transport.js'
 export type { CursorPosition, CursorRange, Participant, RangeSelection, User } from '../shared/protocol.js'
-export { columnOrder, cursor, fields, focus, naming, range, reconciliation, rowOrder, rows }
+export { columnOrder, cursor, fields, focus, hilight, naming, presence, range, reconciliation, rowOrder, rows }
 
 export interface SyncOptions
 {
@@ -121,11 +124,13 @@ export function sync(options: SyncOptions = {}): { destroy(): void }
 sync.autoCollections = autoCollections
 
 // Let range initialise the shared selection tracker when both text plugins are enabled.
-const pluginOrder = ['reconciliation', 'rows', 'row-order', 'column-order', 'naming', 'fields', 'focus', 'range', 'cursor']
+const pluginOrder = [
+	'reconciliation', 'rows', 'row-order', 'column-order', 'naming', 'fields', 'focus', 'hilight', 'range', 'cursor'
+]
 
 export function defaultPlugins(): Plugin[]
 {
-	return [reconciliation(), rows(), rowOrder(), columnOrder(), naming(), fields(), focus()]
+	return [reconciliation(), rows(), rowOrder(), columnOrder(), naming(), fields(), focus(), hilight()]
 }
 
 function orderedPlugins(plugins: readonly Plugin[]): Plugin[]

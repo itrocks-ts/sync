@@ -5,6 +5,8 @@ import { createServer }          from 'node:http'
 import { test }                  from 'node:test'
 
 import { sync as syncWebsocket } from '../dist/server/websocket.js'
+import { eventually }            from './browser-helpers.js'
+import { observeWire }           from './browser-helpers.js'
 import { openBrowser }           from './browser-helpers.js'
 
 const markup = `<form><ul id="actors"><li id="actors_42_0">
@@ -147,17 +149,17 @@ async function startServer(t)
 	return 'http://127.0.0.1:' + server.address().port
 }
 
-async function transactionFrame(socket, type, transactionType)
+async function acknowledgedTransaction(wire, type)
 {
-	const transaction = payload => {
-		const frame = JSON.parse(payload.toString())
-		return (frame.type === type) && frame.transactions?.find(entry => entry.type === transactionType)
-	}
-	const { payload } = await socket.waitForEvent('framereceived', {
-		predicate: frame => !!transaction(frame.payload),
-		timeout: 5000
-	})
-	return transaction(payload)
+	let transaction
+	await eventually(() => {
+		transaction ??= wire.filter(message => (message.direction === 'out') && (message.type === 'push'))
+			.flatMap(message => message.transactions).find(entry => entry.type === type)
+		return transaction && wire.some(message => (message.type === 'ack')
+			&& (Object.hasOwn(message.receipts, transaction.id)
+				|| message.transactions?.some(entry => entry.id === transaction.id)))
+	}, 'The server acknowledges ' + type, () => wire)
+	return transaction
 }
 
 test('creator-ranked naming collisions converge and retain label and ARIA links', async t =>
@@ -225,22 +227,24 @@ test('joining a live session reconciles the persisted row and propagates its ide
 
 	const url = await startServer(t)
 	const author = await browser.newPage()
-	const socket = author.waitForEvent('websocket')
+	const wire = observeWire(author)
 	await author.goto(url)
 	await author.waitForFunction(() => document.body.dataset.status === 'connected')
 
-	const added = transactionFrame(await socket, 'ack', 'add-row')
 	await author.evaluate(() => document.querySelector('#actors').insertAdjacentHTML('beforeend',
 		'<li><input name="actors[1][name]" value="Earlier name"></li>'))
-	const original = await added
-	const modified = transactionFrame(await socket, 'ack', 'field')
+	const original = await acknowledgedTransaction(wire, 'add-row')
 	await author.locator('li:last-child input').fill('Saved actor')
-	await modified
+	await acknowledgedTransaction(wire, 'field')
 
-	const alias = transactionFrame(await socket, 'transactions', 'associate-rows')
 	const newcomer = await browser.newPage()
 	await newcomer.goto(url + '?saved')
-	const association = await alias
+	let association
+	await eventually(() => {
+		association = wire.filter(message => (message.direction === 'in') && (message.type === 'transactions'))
+			.flatMap(message => message.transactions).find(entry => entry.type === 'associate-rows')
+		return association
+	}, 'The author receives the row association', () => wire)
 	assert.equal(association.data.first, 'key:saved')
 	assert.equal(association.data.second, original.data.row)
 	assert.equal(await newcomer.locator('li').count(), 2)
@@ -278,7 +282,7 @@ test('history associates a saved row before materialization and directs later ed
 		const received          = []
 		const row               = 'temporary-actor'
 		const lifecycle         = new FormLifecycle(
-			form, 'newcomer', options, [reconciliation(), rows(), fields({ authors: false })], journal,
+			form, 'newcomer', options, [reconciliation(), rows(), fields()], journal,
 			(type, data) => {
 				const transaction = { id: 'association', client: 'newcomer', timestamp: 3, type, data }
 				journal.add(transaction)
@@ -343,7 +347,7 @@ test('late conflicting aliases consistently move historical field values between
 		const journal     = new Journal()
 		const { collection, field } = addresses.address(a.querySelector('input'))
 		const lifecycle   = new FormLifecycle(
-			form, 'newcomer', options, [reconciliation(), rows(), fields({ authors: false })], journal,
+			form, 'newcomer', options, [reconciliation(), rows(), fields()], journal,
 			() => { throw new Error('These snapshots should not suggest an association') },
 			() => {}, () => {}, () => {}, () => undefined
 		)

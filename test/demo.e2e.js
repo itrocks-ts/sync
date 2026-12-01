@@ -86,7 +86,7 @@ test('the demo synchronises real input, rows, column movement and saved copies',
 })
 
 test('the demo colours only the other client’s edits, including after reload', async t => {
-	const paths = ['alex', 'sam'].map(person => '/client.html?person=' + person + '&plugins=fields')
+	const paths = ['alex', 'sam'].map(person => '/client.html?person=' + person + '&plugins=fields,hilight')
 	const { first, second } = await openPair(t, paths)
 	const alex = orderTitle(first)
 	const sam  = orderTitle(second)
@@ -114,7 +114,7 @@ test('a client with a shared configuration works on a narrow viewport', async t 
 	const options    = [
 		"  endpoint : 'ws://127.0.0.1:3001/@itrocks/sync',",
 		"  session  : () => 'sync-example:supplies',",
-		"  plugins  : [fields({ authors: 'others' })]"
+		'  plugins  : [fields()]'
 	].join('\n')
 	assert.ok(javascript.includes(options))
 	assert.doesNotMatch(javascript, /\b(?:collections|create|debounce|items|key|selector|server)\s*:/)
@@ -188,6 +188,24 @@ test('the dashboard opens with two clients in three panels and can switch to a f
 	const pluginTree = page.locator('main.dashboard aside.plugins')
 	assert.equal(await pluginTree.count(), 1)
 	assert.ok((await pluginTree.boundingBox()).x < (await page.getByRole('tablist').boundingBox()).x)
+	const groups = await pluginTree.locator('#plugin-options').locator('h3, .plugin-name').evaluateAll(nodes => {
+		const groups = []
+		for (const node of nodes) {
+			if (node.matches('h3')) {
+				groups.push({ title: node.textContent, names: [] })
+			}
+			else {
+				groups.at(-1).names.push(node.textContent)
+			}
+		}
+		return groups
+	})
+	assert.deepEqual(groups.map(({ title }) => title), ['Presence', 'Field editing', 'Collections'])
+	assert.deepEqual(groups.find(({ title }) => title === 'Field editing').names, ['fields', 'hilight'])
+	for (const { names } of groups) {
+		assert.ok(names.length)
+		assert.deepEqual(names, [...names].sort((first, second) => first.localeCompare(second)))
+	}
 	assert.equal(await first.locator('#toggle-plugins').count(), 0)
 	assert.equal(await second.locator('#toggle-plugins').count(), 0)
 	assert.equal(await server.locator('#toggle-plugins').count(), 0)
@@ -1083,7 +1101,7 @@ test('the server panel reports demo names only for the selected session', async 
 	await list.filter({ hasText: people['guest-100'] }).waitFor({ state: 'detached' })
 })
 
-test('focus badges use the catalogue name when a running server reports Guest', async t => {
+test('focus and presence badges use the catalogue name when a running server reports Guest', async t => {
 	const browser = await openBrowser(t)
 	const url     = await serveDemo(t)
 	const first   = await browser.newPage()
@@ -1099,12 +1117,58 @@ test('focus badges use the catalogue name when a running server reports Guest', 
 			client.send(JSON.stringify(message))
 		})
 	})
-	await first.goto(url + '/client.html?person=guest-6&plugins=focus')
-	await second.goto(url + '/client.html?person=sam&plugins=focus')
+	await first.goto(url + '/client.html?person=guest-6&plugins=focus,presence')
+	await second.goto(url + '/client.html?person=sam&plugins=focus,presence')
+	const rosterBadge = second.locator('#participants [title="Nora Benamar"]')
+	await rosterBadge.waitFor()
 	await orderTitle(first).focus()
 	const badge = second.locator('.itrocks-sync-badge[title="Nora Benamar"]')
 	await badge.waitFor()
 	assert.equal(await badge.getAttribute('aria-label'), 'Nora Benamar')
+	assert.equal(await rosterBadge.textContent(), await badge.textContent())
+	const background = element => getComputedStyle(element).backgroundColor
+	assert.equal(await rosterBadge.evaluate(background), await badge.evaluate(background))
+})
+
+test('the dashboard switches the participant roster independently of focus', async t => {
+	const browser = await openBrowser(t)
+	const url     = await serveDemo(t)
+	const page    = await browser.newPage({ viewport: { width: 1200, height: 900 } })
+	errorsIn(t, page)
+	await page.goto(url)
+	const client = page.frameLocator('iframe[title="Client 1"]')
+	const badge  = client.locator('#participants [title="Sam Rivera"]')
+	const label  = client.locator('label[for=order-title]')
+	const option = page.locator('[data-plugin=presence]')
+	await badge.waitFor()
+	assert.equal(await option.isChecked(), true)
+	assert.match(await client.locator('#source-code').textContent(), /presence\(\{ selector: '#participants' \}\)/)
+	const labelBox = await label.boundingBox()
+	const badgeBox = await badge.boundingBox()
+	const inputBox = await orderTitle(client).boundingBox()
+	assert.ok(badgeBox.x >= labelBox.x + labelBox.width)
+	assert.ok(badgeBox.y >= labelBox.y && badgeBox.y + badgeBox.height <= labelBox.y + labelBox.height)
+	assert.ok(Math.abs((badgeBox.x + badgeBox.width) - (inputBox.x + inputBox.width)) < 1)
+	await option.uncheck()
+	await badge.waitFor({ state: 'detached' })
+	assert.equal((await label.boundingBox()).y, labelBox.y)
+	assert.equal((await orderTitle(client).boundingBox()).y, inputBox.y)
+	assert.equal(await page.locator('[data-plugin=focus]').isChecked(), true)
+	await option.check()
+	await badge.waitFor()
+
+	await page.setViewportSize({ width: 390, height: 900 })
+	assert.ok(await badge.evaluate(element => {
+		const roster = element.parentElement
+		const label  = roster.previousElementSibling
+		const input  = label.control
+		roster.append(...Array.from({ length: 20 }, () => element.cloneNode(true)))
+		const badgeBounds = roster.getBoundingClientRect()
+		const inputBounds = input.getBoundingClientRect()
+		return (label.getBoundingClientRect().bottom <= badgeBounds.top)
+			&& (badgeBounds.bottom <= inputBounds.top)
+			&& (badgeBounds.right <= inputBounds.right)
+	}), 'The roster wraps between the title label and the field when the badges need more space')
 })
 
 test('enabling only the focus plugin shares field focus without synchronising data', async t => {

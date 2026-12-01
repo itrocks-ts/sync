@@ -8,14 +8,13 @@ import { updateNetworkButton } from './network-button.js'
 import { networkControl }     from './network-control.js'
 import { setPanelQuery }      from './panel-settings.js'
 import { people }             from './people.js'
-import { pluginOptions }      from './plugin-options.js'
+import type { PluginId }      from './plugin-options.js'
+import { pluginSections }     from './plugin-options.js'
 import { readPlugins }        from './plugin-options.js'
 import { setPluginQuery }     from './plugin-options.js'
 import { bindTabs }           from './window-tabs.js'
 import { createWindowTabs }   from './window-tabs.js'
 import type { WindowTab }     from './window-tabs.js'
-
-type PluginId = typeof pluginOptions[number]['id']
 
 interface Arrangement
 {
@@ -57,6 +56,7 @@ const openSaved      = element<HTMLButtonElement>('#open-saved-windows')
 const panels         = element('#panels')
 const pluginList     = element('#plugin-options')
 const pluginMaster   = element<HTMLInputElement>('#toggle-plugins')
+const pluginSection  = element<HTMLTemplateElement>('#plugin-section')
 const pluginTemplate = element<HTMLTemplateElement>('#plugin-option')
 const tabs           = element('[role=tablist]')
 
@@ -71,21 +71,27 @@ const dashboardId = newId().replaceAll('-', '')
 const changeNetwork = networkControl(room, dashboardId)
 const enabled = readPlugins(settings.searchParams.get('plugins'))
 const options = new Map<PluginId, HTMLInputElement>()
-for (const { id, name, description } of pluginOptions) {
-	const row  = pluginTemplate.content.cloneNode(true) as DocumentFragment
-	const help = element('.description', row)
-	const text = element('.plugin-name', row)
-	const box  = element<HTMLInputElement>('input', row)
-	help.id          = 'description-' + id
-	help.textContent = description
-	text.id          = 'plugin-' + id
-	text.textContent = name
-	box.dataset.plugin = id
-	box.checked = enabled.some(option => option.id === id)
-	box.setAttribute('aria-describedby', help.id)
-	box.setAttribute('aria-labelledby', text.id)
-	options.set(id, box)
-	pluginList.append(row)
+for (const { title, plugins } of pluginSections) {
+	const section = pluginSection.content.cloneNode(true) as DocumentFragment
+	element('h3', section).textContent = title
+	pluginList.append(section)
+
+	for (const { id, name, description } of plugins) {
+		const row  = pluginTemplate.content.cloneNode(true) as DocumentFragment
+		const help = element('.description', row)
+		const text = element('.plugin-name', row)
+		const box  = element<HTMLInputElement>('input', row)
+		help.id          = 'description-' + id
+		help.textContent = description
+		text.id          = 'plugin-' + id
+		text.textContent = name
+		box.dataset.plugin = id
+		box.checked = enabled.some(option => option.id === id)
+		box.setAttribute('aria-describedby', help.id)
+		box.setAttribute('aria-labelledby', text.id)
+		options.set(id, box)
+		pluginList.append(row)
+	}
 }
 let   partialSelection: Set<PluginId> | undefined
 const identities = Object.entries(people)

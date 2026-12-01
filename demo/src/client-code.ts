@@ -1,10 +1,16 @@
 import { DEFAULT_PATH } from '../../dist/shared/protocol.js'
+import { presenceSelector } from './plugin-options.js'
 
 export function clientCode(plugins: readonly string[], typescript: boolean): string
 {
 	const selected = [...plugins].sort((first, second) => first.localeCompare(second))
 	const imports  = [...selected, 'sync'].sort((first, second) => first.localeCompare(second))
-	const calls    = selected.map(name => (name === 'fields') ? "fields({ authors: 'others' })" : (name + '()'))
+	const calls    = selected.map(name => {
+		if (name === 'presence') {
+			return `presence({ selector: '${presenceSelector}' })`
+		}
+		return name + '()'
+	})
 	const host     = 'ws://127.0.0.1:3001' + DEFAULT_PATH
 	return [
 		...(typescript

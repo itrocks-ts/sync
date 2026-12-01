@@ -60,12 +60,17 @@ export class FormLifecycle
 			for (const plugin of plugins) {
 				this.plugins.push(plugin.init({
 					addresses, client, collections, cursor, display, focus, form, publish, range, user,
-					changed   : () => this.changed(),
-					history   : () => journal.transactions(),
-					mute      : change => this.observation.mute(change),
-					muted     : () => this.observation.muted(),
-					replaying : () => this.replay,
-					snapshot  : row => addresses.snapshot(row)
+					changed      : () => this.changed(),
+					fieldChanged : (control, change) => {
+						for (const plugin of this.plugins) {
+							plugin.fieldChanged?.(control, change)
+						}
+					},
+					history      : () => journal.transactions(),
+					mute         : change => this.observation.mute(change),
+					muted        : () => this.observation.muted(),
+					replaying    : () => this.replay,
+					snapshot     : row => addresses.snapshot(row)
 				}))
 			}
 		}

@@ -465,6 +465,25 @@ button {
 				border-inline-start: 2px solid var(--accent);
 			}
 		}
+
+		> .plugin-section {
+			&::before { block-size: 100%; border-block-end: 0; }
+			&::after { content: none; }
+
+			> h3 {
+				--tree-indent: calc(var(--tree-check-center) + var(--tree-branch));
+
+				color: var(--muted);
+				font-size: .8rem;
+				font-weight: 650;
+				margin: 0;
+				margin-inline-start: calc(-1 * var(--tree-indent));
+				padding: .4rem var(--tree-label-padding) .15rem;
+				padding-inline-start: calc(var(--tree-indent) + var(--tree-label-padding));
+			}
+
+			&:not(:first-child) > h3 { border-block-start: 1px solid var(--border); }
+		}
 	}
 
 	.plugin-tree label {

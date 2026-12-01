@@ -117,6 +117,24 @@ button {
 
 	label { font-weight: 650; }
 
+	.order-title-label {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: .25rem .5rem;
+
+		> #participants {
+			display: flex;
+			flex-wrap: wrap;
+			gap: .25rem;
+			justify-content: flex-end;
+			margin-inline-start: auto;
+			min-inline-size: 0;
+
+			&:empty { display: none; }
+		}
+	}
+
 	.full-width { grid-column: 1 / -1; }
 
 	input, select, textarea {

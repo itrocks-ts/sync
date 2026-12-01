@@ -17,7 +17,10 @@
 			<form aria-label="Supplies request" autocomplete="off">
 				<div class="order-fields">
 					<div>
-						<label for="order-title">Request title</label>
+						<div class="order-title-label">
+							<label for="order-title">Request title</label>
+							<div id="participants" role="group" aria-label="Participants" aria-live="polite"></div>
+						</div>
 						<input id="order-title" name="order[title]" value="Monthly stationery restock">
 					</div>
 					<div>

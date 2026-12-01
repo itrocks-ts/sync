@@ -1,5 +1,5 @@
-import type { User } from '../../../shared/protocol.js'
-import { initials } from '../../user-colour.js'
+import type { User }  from '../../../shared/protocol.js'
+import { userBadge }  from '../../user-badge.js'
 import { userColour } from '../../user-colour.js'
 
 interface Indicator
@@ -58,7 +58,9 @@ export class Indicators
 			indicator.key = key
 
 			if (this.showBadges) {
-				indicator.badges.replaceChildren(...users.map(user => this.badge(user)))
+				indicator.badges.replaceChildren(
+					...users.map(user => userBadge(this.document, user, 'itrocks-sync-badge'))
+				)
 			}
 			if (this.showBorder) {
 				this.border(indicator.frame, users.map(userColour))
@@ -67,26 +69,6 @@ export class Indicators
 		if (this.frames.size) {
 			this.schedule()
 		}
-	}
-
-	private badge(user: User): HTMLElement
-	{
-		const badge = this.document.createElement('span')
-		badge.className   = 'itrocks-sync-badge'
-		badge.textContent = initials(user)
-		badge.title       = user.name
-		badge.setAttribute('aria-label', user.name)
-		Object.assign(badge.style, {
-			background    : userColour(user),
-			borderRadius  : '3px',
-			color         : 'white',
-			font          : '600 11px/18px system-ui, sans-serif',
-			minWidth      : '22px',
-			padding       : '0 3px',
-			pointerEvents : 'auto',
-			textAlign     : 'center'
-		})
-		return badge
 	}
 
 	private border(frame: HTMLElement, colours: string[]): void

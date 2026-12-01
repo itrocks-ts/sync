@@ -17,7 +17,7 @@ const fixture = `
 `
 
 async function pages(
-	t, count, plugins = ['fields', 'focus'], setup, { identities = ['alex', 'sam', 'camille', 'jo'], ...options } = {}
+	t, count, plugins = ['fields', 'focus', 'hilight'], setup, { identities = ['alex', 'sam', 'camille', 'jo'], ...options } = {}
 )
 {
 	const browser = await openBrowser(t)
@@ -69,9 +69,9 @@ test('standard controls, selection, dynamic form, reset and author rendering syn
 	assert.equal(await second.locator('input[name=switch]').isChecked(), true)
 	assert.deepEqual(await second.locator('#multi').evaluate(select => [...select.selectedOptions].map(option => option.value)),
 		['one', 'two'])
-	for (const client of [first, second]) {
-		assert.notEqual(await client.locator('#text').evaluate(input => input.style.backgroundColor), '')
-	}
+	const tint = field => field.evaluate(input => input.style.backgroundColor)
+	assert.equal(await tint(first.locator('#text')), '')
+	assert.notEqual(await tint(second.locator('#text')), '')
 	assert.equal(await second.locator('#independent').inputValue(), 'isolated')
 	assert.equal(pushes(secondWire, 'field').length, 0)
 
@@ -86,8 +86,49 @@ test('standard controls, selection, dynamic form, reset and author rendering syn
 
 	await first.getByRole('button', { name: 'Reset' }).click()
 	await eventually(async () => (await second.locator('#text').inputValue()) === 'initial'
-		&& (await second.locator('input[value=red]').isChecked()), 'A native form reset is observed')
+		&& (await second.locator('input[value=red]').isChecked())
+		&& (await second.locator('#multi').evaluate(select => select.selectedOptions.length)) === 0,
+		'A native form reset is observed')
+	for (const selector of ['#text', '#multi', 'input[value=red]', 'input[value=blue]']) {
+		assert.equal(await tint(second.locator(selector)), '')
+	}
 	assert.ok(pushes(firstWire, 'field').length >= 8)
+})
+
+test('highlights track the last local value across edits by different users', async t => {
+	const { pages: [alex, sam, camille, twin] } = await pages(t, 4, ['fields', 'hilight'], undefined, {
+		identities: ['alex', 'sam', 'camille', 'sam']
+	})
+	const field = page => page.locator('#text')
+	const tint  = page => field(page).evaluate(input => input.style.backgroundColor)
+	const edit  = async (author, value) => {
+		await field(author).fill(value)
+		await eventually(async () => (await Promise.all([alex, sam, camille, twin].map(page => field(page).inputValue())))
+			.every(current => current === value), 'All clients receive ' + value)
+		assert.equal(await tint(author), '', 'A local edit is uncoloured')
+	}
+
+	await edit(alex, 'Alex’s first edit')
+	const alexTint = await tint(sam)
+	assert.ok(alexTint)
+	await edit(camille, 'Camille’s edit')
+	const camilleTint = await tint(sam)
+	assert.ok(camilleTint)
+	assert.notEqual(camilleTint, alexTint)
+	await edit(alex, 'initial')
+	assert.equal(await tint(sam), '', 'Another person restored the loaded value')
+
+	await edit(alex, 'Alex’s second edit')
+	assert.equal(await tint(sam), alexTint)
+	await edit(sam, 'Sam’s reference')
+	assert.equal(await tint(twin), '', 'A change in another tab of the same user is uncoloured')
+	await edit(alex, 'Alex’s third edit')
+	assert.equal(await tint(sam), alexTint)
+	await edit(camille, 'initial')
+	assert.equal(await tint(sam), camilleTint, 'The loaded value is no longer the reference')
+	await edit(alex, 'Sam’s reference')
+	assert.equal(await tint(sam), '', 'Another person restored the last local edit')
+	assert.equal(await tint(twin), '')
 })
 
 test('debounce waits for an ACK per field while independent fields proceed and a lost ACK retries', async t => {
@@ -323,20 +364,21 @@ test('paired inputs share values and edit tints follow the same surface as focus
 	const { url } = await startDemo(t, { '/pairs': markup })
 	const first   = await browser.newPage()
 	const second  = await browser.newPage()
-	errorsIn(t, first, second)
-	const wires = [first, second].map(observeWire)
-	for (const [index, page] of [first, second].entries()) {
+	const third   = await browser.newPage()
+	errorsIn(t, first, second, third)
+	const wires = [first, second, third].map(observeWire)
+	for (const [index, page] of [first, second, third].entries()) {
 		await page.goto(url + '/pairs')
 		await page.evaluate(async name => {
-			const { fields, focus, sync } = await import('/dist/client/index.js')
+			const { fields, focus, hilight, sync } = await import('/dist/client/index.js')
 			const inputPairs = {
 				selector: '.pair',
 				applied(input) {
 					input.dataset.appliedId = input.parentElement.querySelector('input[type=hidden]').value
 				}
 			}
-			sync({ inputPairs, plugins: [fields(), focus()], server: '/@itrocks/sync?person=' + name })
-		}, index ? 'sam' : 'alex')
+			sync({ inputPairs, plugins: [fields(), focus(), hilight()], server: '/@itrocks/sync?person=' + name })
+		}, ['alex', 'sam', 'camille'][index])
 	}
 	await eventually(() => wires.every(wire => wire.some(message => message.type === 'history')), 'Both peers join')
 	const outline  = second.locator('.itrocks-sync-focus')
@@ -376,8 +418,12 @@ test('paired inputs share values and edit tints follow the same surface as focus
 	const cell     = second.locator('#cell')
 	const original = await tint(cell)
 	const extra    = second.locator('[name=extra]')
-	await extra.fill('Another field in the same cell')
-	await eventually(async () => (await tint(cell)) !== original, 'The newest edit supplies the cell colour')
+	await extra.fill('Local edit in the same cell')
+	await eventually(async () => (await third.locator('[name=extra]').inputValue()) === 'Local edit in the same cell',
+		'The neighbouring field changes')
+	assert.equal(await tint(cell), original, 'A local edit does not hide another field’s tint')
+	await third.locator('[name=extra]').fill('Remote edit in the same cell')
+	await eventually(async () => (await tint(cell)) !== original, 'The newest remote edit supplies the cell colour')
 	await extra.evaluate(control => control.remove())
 	await eventually(async () => (await tint(cell)) === original, 'Removing a field restores the other edit’s tint')
 	await cell.locator('.pair').evaluate(control => control.remove())

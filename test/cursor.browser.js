@@ -114,14 +114,10 @@ test('text cursors and ranges render in peer colours independently of focus and 
 
 	await mount(late, 'camille', inline, ['cursor', 'range'])
 	await eventually(async () => (await late.locator(highlight).count()) === 2, 'A late participant sees the current range')
-	assert.deepEqual(await late.locator(caret).evaluate(element => {
-		const [animation] = element.getAnimations()
-		animation.pause()
-		return [250, 850].map(time => {
-			animation.currentTime = time
-			return getComputedStyle(element).opacity
-		})
-	}), ['1', '0'])
+	assert.deepEqual(await late.locator(caret).evaluate(element => ({
+		animations: element.getAnimations().length,
+		opacity: getComputedStyle(element).opacity
+	})), { animations: 0, opacity: '1' })
 
 	const screenshots = process.env.SYNC_SCREENSHOTS
 	if (screenshots) {

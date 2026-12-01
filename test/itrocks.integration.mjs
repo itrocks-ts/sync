@@ -7,6 +7,9 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { dragText, errorsIn, eventually, observeWire, openBrowser } from './browser-helpers.js'
 
+const participants = page => page.locator('form[data-action=edit] > header > ul.general.actions + div.sync-participants')
+const roster = page => participants(page).locator('.itrocks-sync-presence-badge')
+
 async function launch(t, options = {})
 {
 	const child = fork(fileURLToPath(new URL('./fixtures/itrocks.cjs', import.meta.url)), {
@@ -69,9 +72,36 @@ test('installation activates authorised collaboration in standard it.rocks edit 
 	assert.notEqual(rooms[0], rooms[2])
 	assert.ok(wires[0].some(message => message.type === 'hello' && message.user.name === 'Alex'))
 
+	await eventually(async () => (await roster(first).allTextContents()).join() === 'S'
+		&& (await roster(second).allTextContents()).join() === 'A', 'Each standard editor shows the other participant')
+	assert.equal(await participants(third).count(), 1)
+	assert.equal(await roster(third).count(), 0)
+	const viewport = second.viewportSize()
+	for (const width of [viewport.width, 390]) {
+		await second.setViewportSize({ width, height: viewport.height })
+		assert.ok(await participants(second).evaluate(element => {
+			const actions = element.previousElementSibling.getBoundingClientRect()
+			const roster  = element.getBoundingClientRect()
+			return (actions.top === roster.top) && (actions.right <= roster.left) && (roster.width > 0)
+		}), `Participants are to the right of the actions at ${width}px`)
+	}
+	await second.setViewportSize(viewport)
+
 	await first.locator('form[data-action=edit] input[name=title]').fill('Shared in it.rocks')
 	await eventually(async () => await second.locator('form[data-action=edit] input[name=title]').inputValue()
 		=== 'Shared in it.rocks', 'standard edit synchronises')
+	const focusBadge = second.locator('.itrocks-sync-focus .itrocks-sync-badge').filter({ hasText: 'A' })
+	await focusBadge.waitFor()
+	const badgeDetails = badge => badge.evaluate(element => ({
+		colour: getComputedStyle(element).backgroundColor,
+		initials: element.textContent,
+		name: element.title
+	}))
+	assert.deepEqual(await badgeDetails(roster(second)), await badgeDetails(focusBadge))
+	await first.locator('form[data-action=edit] input[name=title]').blur()
+	await focusBadge.waitFor({ state: 'detached' })
+	assert.deepEqual(await roster(second).allTextContents(), ['A'])
+	await first.locator('form[data-action=edit] input[name=title]').focus()
 	await first.locator('form[data-action=edit] input[name=title]').evaluate(input => input.setSelectionRange(1, 6))
 	await eventually(async () => await second.locator('.itrocks-sync-cursor-selection').count() === 1,
 		'The standard editor shares the selection by default')
@@ -168,6 +198,14 @@ test('installation activates authorised collaboration in standard it.rocks edit 
 	const background = await second.locator('form[data-action=edit] input[name=title]').evaluate(field =>
 		field.style.backgroundColor)
 	assert.ok(background)
+	const firstTitle  = first.locator('form[data-action=edit] input[name=title]')
+	const secondTitle = second.locator('form[data-action=edit] input[name=title]')
+	await firstTitle.fill('Original record')
+	await eventually(async () => await secondTitle.evaluate(field =>
+		(field.value === 'Original record') && !field.style.backgroundColor), 'Restoring the stored value clears the tint')
+	await firstTitle.fill('Shared in it.rocks')
+	await eventually(async () => await secondTitle.evaluate(field =>
+		(field.value === 'Shared in it.rocks') && Boolean(field.style.backgroundColor)), 'A subsequent remote edit is tinted')
 	const table = first.locator('table.component-table')
 	await eventually(async () => Boolean(await table.getAttribute('data-table-id')), 'The component editor is attached')
 	await table.locator('thead button[data-insert-row=last]').click()
@@ -204,6 +242,13 @@ test('installation activates authorised collaboration in standard it.rocks edit 
 	assert.equal(await third.locator('form[data-action=edit] input[name=title]').inputValue(), 'Shared in it.rocks')
 	await eventually(() => wires[2].some(message => message.type === 'history' && message.session === rooms[0]),
 		'Reopening the saved record reuses its room')
+	assert.equal(await third.locator('form[data-action=edit] input[name=title]').evaluate(field =>
+		field.style.backgroundColor), '')
+	await eventually(async () => (await roster(second).allTextContents()).includes('J'),
+		'Participants see the other user when they open this record')
+	await third.close()
+	await eventually(async () => !(await roster(second).allTextContents()).includes('J'),
+		'Closing the editor removes that participant')
 	await browser.close()
 })
 

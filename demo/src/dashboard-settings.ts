@@ -1,10 +1,9 @@
 
-export type Layout = 'grid' | 'plain' | 'stack'
+export type Layout = 'grid' | 'plain' | 'stack' | 'trio'
 
 export function readDashboard(query: URLSearchParams, maxClients: number)
 {
 	const mode = query.get('layout')
-	const layout: Layout = ((mode === 'plain') || (mode === 'stack')) ? mode : 'grid'
 	const count = Math.min(positiveNumber(query.get('clients')) ?? 0, maxClients)
 	const positions = new Map<string, number | null>()
 	const used = new Set<number>()
@@ -20,8 +19,12 @@ export function readDashboard(query: URLSearchParams, maxClients: number)
 	}
 	readPosition('server', query.get('s'), query.has('ws'))
 	if (!clients.length && !query.has('s') && !query.has('ws')) {
-		for (let index = 1; index <= Math.min(3, maxClients); index ++) clients.push(index)
+		for (let index = 1; index <= Math.min(2, maxClients); index ++) clients.push(index)
 	}
+	const layout: Layout =
+		((mode === 'grid') || (mode === 'plain') || (mode === 'stack') || (mode === 'trio')) ? mode   :
+		used.has(4)                                                                      ? 'grid' :
+		'trio'
 	return { clients, layout, positions, windows }
 
 	function readPosition(id: string, value: string | null, window: boolean)

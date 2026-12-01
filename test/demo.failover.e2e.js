@@ -68,7 +68,7 @@ async function checkStaticDemo(t, context, dashboard)
 	assert.doesNotMatch(await server.locator('main').innerText(),
 		/ws(s)?:\/\/|active websocket endpoint|listening on port|the server relays/i)
 	await observed(
-		async () => (await server.locator('#server-connections').textContent()) === '3 connected clients',
+		async () => (await server.locator('#server-connections').textContent()) === '2 connected clients',
 		'The statically served Server panel reaches the runtime over HTTP')
 	assert.equal(await server.locator('#server-start').isVisible(), false)
 	await page.close()
@@ -213,8 +213,8 @@ test('local standbys take over in sequence and the dashboard reconnects on the o
 	const live = () => sockets.filter(socket => socket.received && !socket.closed)
 
 	await observed(
-		() => (live().length === 3) && live().every(socket => Number(socket.url.port) === initial.reference.port),
-		'All three clients use the active process’s dedicated WebSocket port'
+		() => (live().length === 2) && live().every(socket => Number(socket.url.port) === initial.reference.port),
+		'Both clients use the active process’s dedicated WebSocket port'
 	)
 	await observed(
 		async () => (await localRuntime())?.reference?.id === initial.reference.id,
@@ -254,8 +254,8 @@ test('local standbys take over in sequence and the dashboard reconnects on the o
 			'localStorage mirrors the promoted server without navigating the dashboard'
 		)
 		await observed(
-			() => (live().length === 3) && live().every(socket => Number(socket.url.port) === reference.port),
-			'All three browser clients reconnect only on the promoted process’s dedicated port'
+			() => (live().length === 2) && live().every(socket => Number(socket.url.port) === reference.port),
+			'Both browser clients reconnect only on the promoted process’s dedicated port'
 		)
 		assert.equal(page.url(), dashboardUrl)
 

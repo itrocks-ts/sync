@@ -94,5 +94,5 @@
 		"test:visual": "npm run build:demo && node --test --test-isolation=none test/*.visual.js"
 	},
 	"type": "module",
-	"version": "0.3.0"
+	"version": "0.4.0"
 }

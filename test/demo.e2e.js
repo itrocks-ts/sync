@@ -7,7 +7,7 @@ const clientCode = page => page.locator('summary').filter({ hasText: 'Client cod
 const languageChoice = (page, name) => page.getByRole('group', { name: 'Programming language' })
 	.getByText(name, { exact: true })
 const typeScriptChoice = page => page.locator('#source-language input[value=ts]')
-const layouts = { 1: 'Single panel view', 2: 'Stacked view', 4: 'Grid view' }
+const layouts = { 1: 'Single panel view', 2: 'Stacked view', 3: 'Three-panel view', 4: 'Grid view' }
 const layoutChoice = (page, count) => page.getByRole('group', { name: 'Panel layout' })
 	.getByTitle(layouts[count], { exact: true })
 const item = (page, index = 0) => page.locator('#inventory-rows [data-field=item]').nth(index)
@@ -127,7 +127,7 @@ test('a client with a shared configuration works on a narrow viewport', async t 
 	assert.equal((await names(second)).length, 3)
 })
 
-test('the dashboard shows separate clients and the server in tabs and a four-panel grid', async t => {
+test('the dashboard opens with two clients in three panels and can switch to a four-panel grid', async t => {
 	const browser = await openBrowser(t)
 	const url     = await serveDemo(t)
 	const page    = await browser.newPage({ viewport: { width: 1200, height: 900 } })
@@ -139,10 +139,24 @@ test('the dashboard shows separate clients and the server in tabs and a four-pan
 	const second = page.frameLocator('iframe[title="Client 2"]')
 	const third  = page.frameLocator('iframe[title="Client 3"]')
 	const server = page.frameLocator('iframe[title="Server"]')
-	assert.deepEqual((await tabs.allTextContents()).map(label => label.trim()), ['Server', 'Client 1', 'Client 2', 'Client 3'])
-	assert.equal(await page.getByRole('radio', { name: 'Grid view', checked: true }).count(), 1)
-	await Promise.all([first, second, third].map(client => client.getByRole('form', { name: 'Supplies request' }).waitFor()))
+	assert.deepEqual((await tabs.allTextContents()).map(label => label.trim()), ['Server', 'Client 1', 'Client 2'])
+	assert.equal(await page.getByRole('radio', { name: 'Three-panel view', checked: true }).count(), 1)
+	const positions = new URL(page.url()).searchParams
+	assert.deepEqual(['layout', 'c1', 'c2', 's'].map(key => positions.get(key)), ['trio', '1', '2', '3'])
+	await page.reload()
+	await Promise.all([first, second].map(client => client.getByRole('form', { name: 'Supplies request' }).waitFor()))
 	await server.getByRole('heading', { name: 'WebSocket server' }).waitFor()
+	for (const width of [390, 1200]) {
+		await page.setViewportSize({ width, height: 900 })
+		const top = await page.locator('#client-1').boundingBox()
+		const left = await page.locator('#client-2').boundingBox()
+		const right = await page.locator('#server').boundingBox()
+		assert.ok((top.y + top.height < left.y) && (left.y === right.y))
+		assert.equal(top.x, left.x)
+		assert.equal(top.x + top.width, right.x + right.width)
+		assert.equal(Math.round(right.x - left.x - left.width), 1)
+		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+	}
 	const pluginTree = page.locator('main.dashboard aside.plugins')
 	assert.equal(await pluginTree.count(), 1)
 	assert.ok((await pluginTree.boundingBox()).x < (await page.getByRole('tablist').boundingBox()).x)
@@ -158,10 +172,10 @@ test('the dashboard shows separate clients and the server in tabs and a four-pan
 	await page.getByRole('tab', { name: 'Client 2' }).press('Home')
 	await server.getByRole('heading', { name: 'WebSocket server' }).waitFor()
 	await eventually(
-		async () => (await server.locator('#server-connections').innerText()).startsWith('3 connected clients'),
-		'The server reports the initial three clients even when their tabs are hidden'
+		async () => (await server.locator('#server-connections').innerText()).startsWith('2 connected clients'),
+		'The server reports both initial clients even when their tabs are hidden'
 	)
-	assert.equal(await server.locator('#server-clients').textContent(), 'Alex Morgan, Camille Laurent, Sam Rivera')
+	assert.equal(await server.locator('#server-clients').textContent(), 'Alex Morgan, Sam Rivera')
 	assert.equal(await server.locator('#server-start').isVisible(), false)
 	await server.locator('summary').filter({ hasText: 'Server code' }).click()
 	const source   = server.locator('#source-code')
@@ -186,6 +200,7 @@ test('the dashboard shows separate clients and the server in tabs and a four-pan
 	await server.locator('.code-example > summary').click()
 
 	await layoutChoice(page, 4).click()
+	await page.getByRole('button', { name: 'Add client' }).click()
 	await third.getByRole('form', { name: 'Supplies request' }).waitFor()
 
 	for (const width of [1200, 390]) {
@@ -211,6 +226,11 @@ test('the dashboard shows separate clients and the server in tabs and a four-pan
 	await layoutChoice(page, 1).click()
 	assert.equal(await page.getByRole('tab', { selected: true }).innerText(), 'Server')
 	assert.equal(await page.locator('#client-3').isVisible(), false)
+	await layoutChoice(page, 3).click()
+	assert.equal(await page.locator('#client-1').getAttribute('data-grid-slot'), '0')
+	assert.equal(await page.locator('#client-2').getAttribute('data-grid-slot'), '1')
+	assert.equal(await page.locator('#server').getAttribute('data-grid-slot'), '2')
+	assert.equal(await page.locator('#client-3').isVisible(), false)
 	const settings = page.getByText('Show plugin settings', { exact: true })
 	assert.equal(await pluginTree.locator('#toggle-plugins').isVisible(), false)
 	await settings.click()
@@ -222,7 +242,7 @@ test('the grid swaps or replaces live clients in the last focused quadrant', asy
 	const url     = await serveDemo(t)
 	const page    = await browser.newPage({ viewport: { width: 1200, height: 900 } })
 	errorsIn(t, page)
-	await page.goto(url)
+	await page.goto(url + '/?layout=grid&clients=3')
 
 	const add = page.getByRole('button', { name: 'Add client' })
 	const grid = page.getByRole('radio', { name: 'Grid view' })
@@ -337,6 +357,16 @@ test('empty panels can be selected and assigned after loading each layout', asyn
 	await tab('Server').click()
 	assert.equal(position('s'), '2')
 
+	await page.goto(base + '/?layout=trio&c1=1&c2=&s=3')
+	await page.locator('#client-1 > header').click()
+	assert.deepEqual(await rounding(page.locator('#client-1')), [corner, corner, 0, 0])
+	await empty(2).click()
+	assert.deepEqual(await rounding(empty(2)), [0, 0, 0, corner])
+	await tab('Client 2').click()
+	assert.equal(position('c2'), '2')
+	await page.locator('#server > header').click()
+	assert.deepEqual(await rounding(page.locator('#server')), [0, 0, corner, 0])
+
 	await page.goto(base + '/?layout=plain&c1=&s=')
 	await empty(1).click()
 	assert.deepEqual(await rounding(empty(1)), [corner, corner, corner, corner])
@@ -350,7 +380,7 @@ test('adding a client uses grid slots left vacant by closed and detached clients
 	const base    = await serveDemo(t)
 	const page    = await browser.newPage({ viewport: { width: 1200, height: 900 } })
 	errorsIn(t, page)
-	await page.goto(base)
+	await page.goto(base + '/?layout=grid&clients=3')
 	const add = page.getByRole('button', { name: 'Add client' })
 	await page.getByRole('button', { name: 'Close Client 1' }).click()
 	await page.getByRole('tab', { name: 'Client 1', exact: true }).waitFor({ state: 'detached' })
@@ -381,7 +411,7 @@ test('copied layouts omit closed clients and restore the remaining numbers, incl
 	const page = await context.newPage()
 	const restored = await context.newPage()
 	errorsIn(t, page, restored)
-	await page.goto(base)
+	await page.goto(base + '/?layout=grid&clients=3')
 	const copiedLink = async () => {
 		await page.getByRole('button', { name: 'Copy demo link to clipboard' }).click()
 		return new URL(await page.evaluate(() => window.demoLink))
@@ -428,7 +458,7 @@ test('a double click or long press closes all clients and leaves the server view
 	await page.getByRole('button', { name: 'Close Client 1' }).dblclick()
 	await dialog.getByRole('button', { name: 'Cancel' }).click()
 	await dialog.waitFor({ state: 'hidden' })
-	assert.equal(await page.getByRole('tab').count(), 4)
+	assert.equal(await page.getByRole('tab').count(), 3)
 	assert.equal(popup.isClosed(), false)
 
 	const source = await page.locator('#server iframe').getAttribute('src')
@@ -441,7 +471,7 @@ test('a double click or long press closes all clients and leaves the server view
 	await eventually(async () => popup.isClosed() && ((await page.getByRole('tab').count()) === 1),
 		'All clients and their detached window are closed')
 	assert.equal(await page.locator('#server iframe').getAttribute('src'), source)
-	assert.equal(new URL(page.url()).searchParams.get('s'), '4')
+	assert.equal(new URL(page.url()).searchParams.get('s'), '3')
 	assert.equal([...new URL(page.url()).searchParams.keys()].some(key => /^(?:c|w)\d+$/.test(key)), false)
 	await page.frameLocator('#server iframe').getByRole('heading', { name: 'WebSocket server' }).waitFor()
 	await page.getByRole('button', { name: 'Add client' }).click()
@@ -582,7 +612,7 @@ test('a client can move to another window and return while fresh dashboards stay
 		'The returned client keeps the shared edits'
 	)
 	await eventually(
-		async () => (await server.locator('#server-connections').innerText()).startsWith('3 connected clients'),
+		async () => (await server.locator('#server-connections').innerText()).startsWith('2 connected clients'),
 		'The server sees only one connection per client after the move'
 	)
 	assert.equal(await item(isolated).inputValue(), 'A4 printer paper')
@@ -602,9 +632,9 @@ test('a client can move to another window and return while fresh dashboards stay
 	const empty = page.getByRole('button', { name: 'Select empty panel 2' })
 	await empty.click({ position: { x: 50, y: 80 } })
 	assert.equal(await empty.getAttribute('aria-pressed'), 'true')
-	await eventually(async () => (await server.locator('#server-connections').innerText()).startsWith('2 connected clients'),
+	await eventually(async () => (await server.locator('#server-connections').innerText()).startsWith('1 connected client'),
 		'Closing the window disconnects the client')
-	assert.equal(await server.locator('#server-clients').textContent(), 'Alex Morgan, Camille Laurent')
+	assert.equal(await server.locator('#server-clients').textContent(), 'Alex Morgan')
 	await page.getByRole('button', { name: 'Add client' }).click()
 	await second.locator('#connection[data-status="connected"]').waitFor({ state: 'attached' })
 	assert.equal(await item(second).inputValue(), 'Heavyweight recycled paper')

@@ -91,9 +91,10 @@ let   partialSelection: Set<PluginId> | undefined
 const identities = Object.entries(people)
 const clientNumbers = identities.map((_, index) => index + 1)
 const views    = new Map<string, View>()
-const arrangements: Record<'grid' | 'stack', Arrangement> = {
+const arrangements: Record<Exclude<Layout, 'plain'>, Arrangement> = {
 	grid: { selected: 0, slots: [null, null, null, 'server'] },
-	stack: { selected: 0, slots: [null, null] }
+	stack: { selected: 0, slots: [null, null] },
+	trio: { selected: 0, slots: [null, null, 'server'] }
 }
 const emptyPanels = arrangements.grid.slots.map((_, slot) => {
 	const button = element('button', emptyPanel.content).cloneNode(true) as HTMLButtonElement
@@ -342,8 +343,9 @@ function layout()
 	const arrangement = split()
 	const slots       = arrangement?.slots ?? [active]
 	const focused     = slots[arrangement?.selected ?? 0]
-	panels.classList.toggle('grid', mode === 'grid')
-	panels.classList.toggle('stack', mode === 'stack')
+	for (const layout of Object.keys(arrangements)) {
+		panels.classList.toggle(layout, layout === mode)
+	}
 	for (const option of layoutOptions) {
 		option.checked = option.value === mode
 	}

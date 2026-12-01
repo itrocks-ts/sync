@@ -90,6 +90,8 @@ It blinks unless the browser requests reduced motion. Hold Ctrl or Command while
 the same field. Sync shares every range and draws any extra highlights the browser does not display. Multiple ranges
 stay shared when switching windows. A single range clears when its window loses focus. Cursors and selections clear
 on disconnect and stay out of the edit journal.
+Focus, cursor and range messages carry field addresses as JSON objects when both peers support structured presence.
+The `hello` and `join` messages negotiate the format with older peers.
 
 `sync.autoCollections` is the default when `collections` is omitted. It detects table bodies and lists. Lists must
 contain form controls or sit next to a row template. Items are direct `tr` children of a `tbody` and direct `li`

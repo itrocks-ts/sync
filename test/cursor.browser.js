@@ -110,7 +110,7 @@ test('text cursors and ranges render in peer colours independently of focus and 
 	const textBox = await peer.locator('#editable').boundingBox()
 	assert.ok((await peerCaret.boundingBox()).y > textBox.y + 20)
 	const outgoing = wires[0].filter(message => (message.type === 'cursor') && (message.direction === 'out'))
-	assert.deepEqual(outgoing.at(-1).position, { field: '["","","id:editable"]', offset: 16 })
+	assert.deepEqual(outgoing.at(-1).position, { field: { field: 'id:editable' }, offset: 16 })
 
 	await mount(late, 'camille', inline, ['cursor', 'range'])
 	await eventually(async () => (await late.locator(highlight).count()) === 2, 'A late participant sees the current range')

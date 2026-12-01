@@ -1,3 +1,4 @@
+import { readPresenceField }    from '../shared/presence-wire.js'
 import type { ClientMessage } from '../shared/protocol.js'
 import type { CursorPosition } from '../shared/protocol.js'
 import type { CursorRange }    from '../shared/protocol.js'
@@ -47,14 +48,17 @@ export function readClientMessage(data: string): ClientMessage | undefined
 			}
 			break
 		}
-		case 'focus':
-			if ((message.field === null) || isString(message.field)) {
-				return { type: 'focus', session, field: message.field }
+		case 'focus': {
+			const field = (message.field === null) ? null : readPresenceField(message.field)
+			if (field !== undefined) {
+				return { type: 'focus', session, field }
 			}
 			break
+		}
 		case 'join':
 			if (Array.isArray(message.known) && message.known.every(isString)) {
-				return { type: 'join', session, known: message.known }
+				const structuredPresence = (message.structuredPresence === true) ? true : undefined
+				return { type: 'join', session, known: message.known, structuredPresence }
 			}
 			break
 		case 'leave':
@@ -80,15 +84,17 @@ export function readClientMessage(data: string): ClientMessage | undefined
 function readCursor(value: unknown): CursorPosition | undefined
 {
 	if (!isObject(value)) return
-	const { field, offset } = value
-	if (isString(field) && isOffset(offset)) return { field, offset }
+	const field  = readPresenceField(value.field)
+	const offset = value.offset
+	if (field && isOffset(offset)) return { field, offset }
 }
 
 function readRange(value: unknown): RangeSelection | undefined
 {
 	if (!isObject(value)) return
-	const { field, ranges } = value
-	if (!isString(field) || !Array.isArray(ranges) || !ranges.length) return
+	const field  = readPresenceField(value.field)
+	const ranges = value.ranges
+	if (!field || !Array.isArray(ranges) || !ranges.length) return
 	const validated: CursorRange[] = []
 	for (const range of ranges) {
 		if (!isObject(range)) return

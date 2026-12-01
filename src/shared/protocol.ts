@@ -1,38 +1,38 @@
 
 export type AckReceipt = string | [proof: string, user: User] | null
 
-export type ClientMessage =
+export type ClientMessage<Field = string> =
 	| { type: 'ping', sent: number }
-	| { type: 'join', session: string, known: string[] }
+	| { type: 'join', session: string, known: string[], structuredPresence?: true }
 	| { type: 'leave', session: string }
 	| { type: 'push', session: string, transactions: Transaction[], detached?: boolean }
-	| { type: 'focus', session: string, field: string | null }
-	| { type: 'cursor', session: string, position: CursorPosition | null }
-	| { type: 'range', session: string, selection: RangeSelection | null }
+	| { type: 'focus', session: string, field: Field | null }
+	| { type: 'cursor', session: string, position: CursorPosition<Field> | null }
+	| { type: 'range', session: string, selection: RangeSelection<Field> | null }
 
-export type ServerMessage =
-	| { type: 'hello', client: string, user: User }
+export type ServerMessage<Field = string> =
+	| { type: 'hello', client: string, user: User, structuredPresence?: true }
 	| { type: 'pong', sent: number, time: number }
 	| { type: 'history', session: string, transactions: Transaction[], missing: string[] }
 	| { type: 'transactions', session: string, transactions: Transaction[], recovered?: boolean }
 	| { type: 'ack', session: string, receipts: Record<string, AckReceipt>, transactions?: Transaction[] }
-	| { type: 'presence', session: string, participants: Participant[] }
-	| { type: 'cursor', session: string, client: string, position: CursorPosition | null }
-	| { type: 'range', session: string, client: string, selection: RangeSelection | null }
+	| { type: 'presence', session: string, participants: Participant<Field>[] }
+	| { type: 'cursor', session: string, client: string, position: CursorPosition<Field> | null }
+	| { type: 'range', session: string, client: string, selection: RangeSelection<Field> | null }
 	| { type: 'denied', session: string }
 
-export interface Participant
+export interface Participant<Field = string>
 {
 	client : string
 	user   : User
-	field  : string | null
-	cursor?: CursorPosition
-	range? : RangeSelection
+	field  : Field | null
+	cursor?: CursorPosition<Field>
+	range? : RangeSelection<Field>
 }
 
-export interface CursorPosition
+export interface CursorPosition<Field = string>
 {
-	field : string
+	field : Field
 	offset: number
 }
 
@@ -42,9 +42,9 @@ export interface CursorRange
 	end:   number
 }
 
-export interface RangeSelection
+export interface RangeSelection<Field = string>
 {
-	field : string
+	field : Field
 	ranges: readonly CursorRange[]
 }
 

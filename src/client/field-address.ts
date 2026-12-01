@@ -10,28 +10,13 @@ import { readValue }        from './field-value.js'
 import { writeValue }       from './field-value.js'
 import { domPath }          from './identity.js'
 
-export { addressKey, fieldUpdate } from '../shared/field-update.js'
+export { addressKey, fieldUpdate, parseAddress } from '../shared/field-update.js'
 export type { FieldAddress, FieldUpdate } from '../shared/field-update.js'
 
 export interface InputPairOptions
 {
 	selector: string
 	applied?: (input: HTMLInputElement) => void
-}
-
-export function parseAddress(key: string): FieldAddress | undefined
-{
-	try {
-		const parts: unknown = JSON.parse(key)
-		if (!Array.isArray(parts) || (parts.length !== 3) || parts.some(part => typeof part !== 'string')) {
-			return
-		}
-		const [collection, row, field] = parts
-		return collection ? { collection, row, field } : { field }
-	}
-	catch {
-		return
-	}
 }
 
 export function controlsIn(scope: Element): Control[]

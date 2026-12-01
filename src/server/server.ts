@@ -1,5 +1,7 @@
 import { randomUUID }         from 'node:crypto'
 
+import { mapServerPresence }  from '../shared/presence-wire.js'
+import { writePresenceField } from '../shared/presence-wire.js'
 import type { ClientMessage } from '../shared/protocol.js'
 import type { User }          from '../shared/protocol.js'
 import { sameCursor }         from '../shared/protocol.js'
@@ -70,6 +72,7 @@ export class SyncEngine<Request> implements SyncServer<Request>
 			return
 		}
 
+		let structuredPresence = false
 		const connection: Connection = {
 			client: randomUUID(),
 			closed: false,
@@ -77,7 +80,10 @@ export class SyncEngine<Request> implements SyncServer<Request>
 			send(message) {
 				if (connection.closed) return
 				try {
-					socket.send(JSON.stringify(message))
+					const wire = structuredPresence
+						? mapServerPresence(message, writePresenceField)
+						: message
+					socket.send(JSON.stringify(wire))
 				}
 				catch {
 					queueMicrotask(() => close(1011, 'Sync send failed'))
@@ -112,7 +118,7 @@ export class SyncEngine<Request> implements SyncServer<Request>
 
 			const user = { id: identified.id, name: identified.name }
 
-			connection.send({ type: 'hello', client: connection.client, user })
+			connection.send({ type: 'hello', client: connection.client, user, structuredPresence: true })
 			return user
 		}).catch(() => {
 			close(1008, 'Sync authentication failed')
@@ -130,6 +136,9 @@ export class SyncEngine<Request> implements SyncServer<Request>
 				const user = await authenticated
 
 				if (user && !connection.closed) {
+					if ((message.type === 'join') && message.structuredPresence) {
+						structuredPresence = true
+					}
 					await this.receive(connection, message, request, user)
 				}
 			}).catch(() => close(1011, 'Sync message failed'))

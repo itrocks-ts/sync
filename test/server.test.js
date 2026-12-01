@@ -34,9 +34,9 @@ class Client
 		await closed
 	}
 
-	async join(session = form, known = [])
+	async join(session = form, known = [], structuredPresence = undefined)
 	{
-		this.send({ type: 'join', session, known })
+		this.send({ type: 'join', session, known, structuredPresence })
 		return this.take('history', message => message.session === session)
 	}
 
@@ -298,6 +298,40 @@ test('shares cursor and range independently with room peers and late arrivals', 
 	assert.deepEqual((await late.take('cursor')).position, position)
 	sendRange(null)
 	assert.equal((await late.take('range')).selection, null)
+})
+
+test('exchanges structured presence fields with new peers and keeps legacy peers compatible', async t =>
+{
+	const connect = await openEndpoint(t)
+	const alice   = await connect('Alice')
+	const bob     = await connect('Bob')
+	const legacy  = await connect('Legacy')
+	const { client, structuredPresence } = await alice.take('hello')
+	assert.equal(structuredPresence, true)
+	await alice.join(form, [], true)
+	await bob.join(form, [], true)
+	await legacy.join()
+
+	const field     = { collection: 'items', row: 'key:first', field: 'name:.title' }
+	const legacyKey = '["items","key:first","name:.title"]'
+	const position  = { field, offset: 2 }
+	const selection = { field, ranges: [{ start: 2, end: 5 }] }
+	alice.send({ type: 'focus', session: form, field })
+	alice.send({ type: 'cursor', session: form, position: { field: { field: 42 }, offset: 2 } })
+	alice.send({ type: 'cursor', session: form, position })
+	alice.send({ type: 'range', session: form, selection })
+	assert.deepEqual((await bob.take('cursor')).position, position)
+	assert.deepEqual((await legacy.take('cursor')).position, { ...position, field: legacyKey })
+	assert.deepEqual((await bob.take('range')).selection, selection)
+	assert.deepEqual((await legacy.take('range')).selection, { ...selection, field: legacyKey })
+
+	const late = await connect('Late')
+	await late.join(form, [], true)
+	assert.deepEqual((await late.take('presence')).participants.find(person => person.client === client), {
+		client, cursor: position, field, range: selection, user: { id: 'alice', name: 'Alice' }
+	})
+	legacy.send({ type: 'cursor', session: form, position: { field: legacyKey, offset: 3 } })
+	assert.deepEqual((await bob.take('cursor')).position, { field, offset: 3 })
 })
 
 test('compacts field writes before broadcasting and replaying history while acknowledging every UUID', async t =>

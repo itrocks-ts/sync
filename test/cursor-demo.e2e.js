@@ -120,7 +120,7 @@ test('the demo shares every virtually retained range in all three types of text 
 		const right = await remote.last().boundingBox()
 		assert.ok(right.x > left.x + left.width, id + ' leaves the gap unhighlighted')
 		assert.ok(wire.some(({ direction, selection, type }) => (direction === 'in') && (type === 'range')
-			&& selection?.field.includes(id) && (selection.ranges.length === 2)))
+			&& (selection?.field.field === 'id:' + id) && (selection.ranges.length === 2)))
 
 		await second.locator('#order-title').click()
 		await field.blur()

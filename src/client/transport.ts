@@ -1,3 +1,7 @@
+import { mapServerPresence }   from '../shared/presence-wire.js'
+import { readPresenceField }   from '../shared/presence-wire.js'
+import { wireClientPresence }  from '../shared/presence-wire.js'
+import type { WireField }      from '../shared/presence-wire.js'
 import type { ClientMessage } from '../shared/protocol.js'
 import type { ServerMessage } from '../shared/protocol.js'
 import type { Clock }         from './clock.js'
@@ -14,6 +18,7 @@ export class Transport
 	private retryTimer?: ReturnType<typeof setTimeout>
 	private socket?    : WebSocket
 	private status?    : ConnectionStatus
+	private structuredPresence = false
 	private tries      = 0
 
 	constructor(
@@ -41,6 +46,7 @@ export class Transport
 		let   probes = 0
 		let   lastPong = this.clock.local()
 		this.socket = socket
+		this.structuredPresence = false
 
 		const ping = () => this.send({ type: 'ping', sent: this.clock.local() })
 		const ready = () => {
@@ -66,6 +72,7 @@ export class Transport
 			if (message.type === 'hello') {
 				if (hello) return
 				hello = message
+				this.structuredPresence = message.structuredPresence === true
 				lastPong = this.clock.local()
 				for (let index = 0; index < 3; index ++) {
 					ping()
@@ -107,7 +114,7 @@ export class Transport
 	send(message: ClientMessage): boolean
 	{
 		if (!this.socket || (this.socket.readyState !== WebSocket.OPEN)) return false
-		this.socket.send(JSON.stringify(message))
+		this.socket.send(JSON.stringify(this.structuredPresence ? wireClientPresence(message) : message))
 		return true
 	}
 
@@ -131,8 +138,10 @@ function decode(text: unknown): ServerMessage | undefined
 {
 	if (typeof text !== 'string') return
 	try {
-		const message = JSON.parse(text)
-		if (message && (typeof message.type === 'string')) return message
+		const message = JSON.parse(text) as ServerMessage<WireField> | null
+		if (message && (typeof message.type === 'string')) {
+			return mapServerPresence(message, readPresenceField)
+		}
 	}
 	catch {
 		return

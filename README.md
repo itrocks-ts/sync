@@ -197,17 +197,20 @@ Copy the **HTML** example as `index.html` in the same directory. With the exampl
 The example server supplies the form, browser modules and the stylesheet packaged as `@itrocks/sync/demo.css`.
 
 Choose **1**, **2** or **4** in the layout selector. The two-panel view starts with clients 1 and 2, one above
-the other at full panel width. **Add client** creates another tab and uses a vacant panel when available.
+the other at full panel width. **Add client** uses the first available client number and vacant panel.
 Click a panel, including an empty one, to select its position. Choose a tab to show it in the selected empty panel.
 In a full grid, selecting a hidden tab brings it into the selected position. Visible panels can swap positions in the grid.
 
 **Open in new window** moves a panel to its own window. **Bring back here** returns it to the dashboard.
-Closing the window closes the panel document. The browser's pop-up settings may require permission to open it.
+Double-click or hold a client's **Open in new window** button to offer to open all hidden clients in a single window
+with one tab per client. Closing a client with its cross or closing its window removes its dashboard tab.
+Double-click or hold a cross to offer to close every client and the server view. The browser's pop-up settings may
+require permission to open a separate window.
 
 The dashboard URL keeps the selected plugins and panel positions. **Copy demo link to clipboard** in the
 top-right corner shares these settings. `c1=1` places client 1 in the first panel, `c8=` leaves client 8 out
 of view and `w2` opens client 2 in a separate window. `s=4` places the server in the fourth panel and `ws`
-opens it in its own window. The client entries also determine how many clients to create. If the browser blocks
+opens it in its own window. The link restores the clients listed in it. If the browser blocks
 restored pop-ups, select **Open saved windows**.
 Opening the copied link starts a new collaboration room with those settings.
 
@@ -218,8 +221,8 @@ Hold Ctrl or Command while dragging to add a separate range. The demo keeps shar
 panels. Collection plugins
 show a table of requested items and a list of delivery instructions. Use **Client code** to see the current
 configuration. On the same browser origin, the `programmingLanguage` storage key shares the JS, TS or HTML preference
-with the table and edit-components demos. The server adapter choice uses `webServer`. Close a panel's document with
-the cross in its header and select its tab again to reopen it. The dashboard can hold up to 100 client tabs.
+with the table and edit-components demos. The server adapter choice uses `webServer`. Select the **Server** tab to
+reopen its view. The dashboard can hold up to 100 client tabs.
 
 Drag a column header to reorder the items table. With `columnOrder` enabled, the new order appears in the
 other clients.

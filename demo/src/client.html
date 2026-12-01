@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Sync demo client</title>
+	<link rel="stylesheet" href="../../node_modules/@itrocks/edit-components/edit-components.css">
+	<link rel="stylesheet" href="./demo.css">
+	<script defer data-manual src="../../node_modules/prismjs/prism.js"></script>
+	<script type="importmap">
+		{
+			"imports": {
+				"@itrocks/edit-components/": "../../node_modules/@itrocks/edit-components/",
+				"@itrocks/plugin/": "../../node_modules/@itrocks/plugin/",
+				"@itrocks/sync/client": "../../dist/client/index.js",
+				"@itrocks/table/": "../../node_modules/@itrocks/table/"
+			}
+		}
+	</script>
+	<script type="module" src="./demo.js"></script>
+</head>
+<body class="client">
+	<main>
+		<div class="panel preview">
+			<p id="connection" role="status" hidden></p>
+			<form id="inventory-form" aria-label="Supplies request" autocomplete="off">
+				<div class="order-fields">
+					<div>
+						<label for="order-title">Request title</label>
+						<input id="order-title" name="order[title]" type="text" value="Monthly stationery restock">
+					</div>
+					<div>
+						<label for="needed-by">Needed by</label>
+						<input id="needed-by" name="order[neededBy]" type="date">
+					</div>
+					<div>
+						<label for="order-department">Requesting department</label>
+						<select id="order-department" name="order[department]">
+							<option>Administration</option>
+							<option>Finance</option>
+							<option>Operations</option>
+						</select>
+					</div>
+					<div class="full-width">
+						<label for="order-notes">Notes</label>
+						<textarea id="order-notes" name="order[notes]" rows="2">For the shared supply cupboard.</textarea>
+					</div>
+					<div class="full-width">
+						<span id="delivery-details-label">Delivery details</span>
+						<div id="delivery-details" role="textbox" aria-multiline="true" aria-labelledby="delivery-details-label"
+							contenteditable="plaintext-only">Leave the paper and pens at reception.</div>
+						<p id="selection-hint" hidden>Hold Ctrl or ⌘ while dragging to add another selection.</p>
+					</div>
+				</div>
+				<section id="order-collections" aria-label="Order items and delivery instructions">
+					<section aria-labelledby="order-items-title">
+						<header>
+							<h2 id="order-items-title">Order items</h2>
+							<button id="add-row" type="button">Add item</button>
+						</header>
+						<div class="table-frame">
+							<table class="component-table inventory" aria-labelledby="order-items-title" tabindex="-1">
+								<thead>
+									<tr>
+										<th scope="col" data-sync-column="item">
+											Item <button type="button" data-move-column aria-label="Move Item right">→</button>
+										</th>
+										<th scope="col" data-sync-column="location">
+											Department <button type="button" data-move-column aria-label="Move Department right">→</button>
+										</th>
+										<th scope="col" data-sync-column="quantity">
+											Quantity <button type="button" data-move-column aria-label="Move Quantity right">→</button>
+										</th>
+										<th scope="col" data-sync-column="ready">
+										Approved <button type="button" data-move-column aria-label="Move Approved right">→</button>
+									</th>
+										<th scope="col" data-sync-column="actions">Row actions</th>
+									</tr>
+								</thead>
+								<tbody id="inventory-rows"></tbody>
+							</table>
+							<template>
+								<tr>
+									<td data-sync-column="item" data-component-control>
+										<input name="inventory[0][id]" type="hidden">
+										<label for="item-0" class="visually-hidden">Item</label>
+										<input id="item-0" data-field="item" name="inventory[0][item]" type="text">
+									</td>
+									<td data-sync-column="location" data-component-control>
+										<label for="location-0" class="visually-hidden">Department</label>
+										<select id="location-0" data-field="location" name="inventory[0][location]">
+											<option value="">Select a department</option>
+											<option>Administration</option>
+											<option>Finance</option>
+											<option>Operations</option>
+										</select>
+									</td>
+									<td data-sync-column="quantity" data-component-control>
+										<label for="quantity-0" class="visually-hidden">Quantity</label>
+										<input id="quantity-0" data-field="quantity" name="inventory[0][quantity]" type="number" min="0">
+									</td>
+									<td data-sync-column="ready" data-component-control>
+										<label for="ready-0" class="visually-hidden">Approved</label>
+										<input id="ready-0" data-field="ready" name="inventory[0][ready]" type="checkbox">
+									</td>
+									<td data-sync-column="actions">
+										<button type="button" data-move-row="-1" aria-label="Move row up">↑</button>
+										<button type="button" data-move-row="1" aria-label="Move row down">↓</button>
+										<button type="button" data-remove-row aria-label="Remove row">×</button>
+									</td>
+								</tr>
+							</template>
+						</div>
+					</section>
+					<section aria-labelledby="delivery-notes-title">
+						<header>
+							<h2 id="delivery-notes-title">Delivery instructions</h2>
+							<button id="add-delivery-note" type="button">Add instruction</button>
+						</header>
+						<ul id="delivery-notes" aria-labelledby="delivery-notes-title">
+							<li>
+								<input name="instructions[0][id]" type="hidden" value="NOTE-101">
+								<label for="instruction-0" class="visually-hidden">Delivery instruction</label>
+								<input id="instruction-0" name="instructions[0][text]" data-field="instruction"
+									type="text" value="Leave the packages at reception.">
+								<div>
+									<button type="button" data-move-note="-1" aria-label="Move instruction up">↑</button>
+									<button type="button" data-move-note="1" aria-label="Move instruction down">↓</button>
+									<button type="button" data-remove-note aria-label="Remove instruction">×</button>
+								</div>
+							</li>
+							<li>
+								<input name="instructions[1][id]" type="hidden" value="NOTE-102">
+								<label for="instruction-1" class="visually-hidden">Delivery instruction</label>
+								<input id="instruction-1" name="instructions[1][text]" data-field="instruction"
+									type="text" value="Email the requester when the order arrives.">
+								<div>
+									<button type="button" data-move-note="-1" aria-label="Move instruction up">↑</button>
+									<button type="button" data-move-note="1" aria-label="Move instruction down">↓</button>
+									<button type="button" data-remove-note aria-label="Remove instruction">×</button>
+								</div>
+							</li>
+						</ul>
+						<template>
+							<li>
+								<input name="instructions[0][id]" type="hidden">
+								<label for="instruction-0" class="visually-hidden">Delivery instruction</label>
+								<input id="instruction-0" name="instructions[0][text]" data-field="instruction" type="text">
+								<div>
+									<button type="button" data-move-note="-1" aria-label="Move instruction up">↑</button>
+									<button type="button" data-move-note="1" aria-label="Move instruction down">↓</button>
+									<button type="button" data-remove-note aria-label="Remove instruction">×</button>
+								</div>
+							</li>
+						</template>
+					</section>
+				</section>
+			</form>
+		</div>
+		<details class="configuration code-example">
+			<summary><h2 id="source-title">Client code</h2></summary>
+			<div class="source">
+				<span id="source-file" class="source-file">client.js</span>
+				<div class="source-actions">
+					<fieldset id="source-language">
+						<legend class="visually-hidden">Programming language</legend>
+						<label>
+							<input checked class="visually-hidden" name="language" type="radio" value="js">
+							<span>JS</span>
+						</label>
+						<label>
+							<input class="visually-hidden" name="language" type="radio" value="ts">
+							<span>TS</span>
+						</label>
+						<label>
+							<input class="visually-hidden" name="language" type="radio" value="html">
+							<span>HTML</span>
+						</label>
+					</fieldset>
+					<button id="copy" type="button">Copy</button>
+				</div>
+				<pre aria-labelledby="source-title" tabindex="0"><code id="source-code"></code></pre>
+				<span id="copy-status" class="visually-hidden" role="status"></span>
+			</div>
+		</details>
+	</main>
+</body>
+</html>

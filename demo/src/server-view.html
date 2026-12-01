@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Sync demo server</title>
+	<link rel="stylesheet" href="./demo.css">
+	<script defer data-manual src="../../node_modules/prismjs/prism.js"></script>
+	<script type="module" src="./server-view.js"></script>
+</head>
+<body>
+	<main class="server-view">
+		<section class="panel" aria-labelledby="connection-title">
+			<h1 id="connection-title">WebSocket server</h1>
+			<p id="server-connections" role="status">Checking for connected clients…</p>
+			<pre id="server-start" hidden><code>cd @itrocks/sync/demo
+npm install
+npm run build
+npm start</code></pre>
+			<ul id="server-clients" aria-label="Connected clients" hidden></ul>
+			<section id="server-runtime" aria-labelledby="runtime-title" hidden>
+				<header>
+					<h2 id="runtime-title">Demo server status</h2>
+					<span id="server-state" role="status"></span>
+				</header>
+				<p id="server-reason" hidden></p>
+			</section>
+		</section>
+		<details class="configuration code-example">
+			<summary><h2 id="source-title">Server code</h2></summary>
+			<div class="source">
+				<span id="source-file" class="source-file">server.mjs</span>
+				<div class="source-actions">
+					<fieldset class="source-adapter">
+						<legend class="visually-hidden">Server adapter</legend>
+						<label>
+							<input class="visually-hidden" name="adapter" type="radio" value="fastify">
+							<span>Fastify</span>
+						</label>
+						<label>
+							<input class="visually-hidden" name="adapter" type="radio" value="express">
+							<span>Express</span>
+						</label>
+						<label>
+							<input checked class="visually-hidden" name="adapter" type="radio" value="standalone">
+							<span>Standalone</span>
+						</label>
+					</fieldset>
+					<button id="source-language" type="button" role="switch" aria-checked="false" aria-label="Show TypeScript">
+						<span aria-hidden="true">JS</span>
+						<span aria-hidden="true">TS</span>
+					</button>
+					<button id="copy" type="button">Copy</button>
+				</div>
+				<pre aria-labelledby="source-title" tabindex="0"><code id="source-code" class="language-javascript"></code></pre>
+				<span id="copy-status" class="visually-hidden" role="status"></span>
+			</div>
+		</details>
+	</main>
+</body>
+</html>

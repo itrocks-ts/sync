@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>sync</title>
+	<link rel="stylesheet" href="./dist/dashboard.css">
+	<script type="module" src="./dist/dashboard.js"></script>
+</head>
+<body>
+	<main class="dashboard">
+		<header class="intro">
+			<h1><a href="https://www.npmjs.com/package/@itrocks/sync">sync</a></h1>
+			<div class="share">
+				<button id="share-link" type="button" aria-label="Copy demo link to clipboard"
+					aria-describedby="share-hint">
+					<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"
+						stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M10 13a4 4 0 0 0 5.7 0l3.5-3.5a4 4 0 0 0-5.7-5.7l-2 2"/>
+						<path d="M14 11a4 4 0 0 0-5.7 0l-3.5 3.5a4 4 0 0 0 5.7 5.7l2-2"/>
+					</svg>
+				</button>
+				<span id="share-hint" role="tooltip">Copy this demo’s link to your clipboard</span>
+				<span id="share-status" role="status"></span>
+			</div>
+		</header>
+		<div class="workspace">
+			<aside class="plugins" aria-labelledby="plugins-title">
+				<input id="show-plugins" type="checkbox" aria-controls="plugins-settings">
+				<label for="show-plugins">Show plugin settings</label>
+				<div id="plugins-settings">
+					<h2 id="plugins-title">
+						<label class="plugin-heading">
+							<input id="toggle-plugins" type="checkbox" aria-controls="plugin-options">
+							Plugins
+						</label>
+					</h2>
+					<div class="plugin-tree">
+						<ul aria-labelledby="plugins-title">
+							<li>
+								<div class="tree-root" id="sync-module">Sync</div>
+								<ul id="plugin-options" aria-labelledby="sync-module"></ul>
+							</li>
+						</ul>
+					</div>
+				</div>
+				<template id="plugin-option">
+					<li>
+						<label>
+							<input type="checkbox">
+							<span>
+								<strong class="plugin-name"></strong>
+								<span class="description"></span>
+							</span>
+						</label>
+					</li>
+				</template>
+			</aside>
+			<div class="demo-panels">
+				<div class="toolbar">
+					<div role="tablist" aria-label="Demo panels">
+						<button id="tab-server" type="button" role="tab" aria-controls="server"
+							aria-selected="false" tabindex="-1">
+							Server
+						</button>
+					</div>
+					<div class="layout-actions">
+						<span id="add-client-action">
+							<button id="add-client" type="button" aria-label="Add client" title="Add client">
+								<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"
+									stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+									<path d="M12 5v14M5 12h14"/>
+								</svg>
+								<span>Add client</span>
+							</button>
+						</span>
+						<fieldset id="panel-layout">
+							<legend class="visually-hidden">Panel layout</legend>
+							<label title="Single panel view">
+								<input class="visually-hidden" name="layout" type="radio" value="plain"
+									aria-label="Single panel view">
+								<span>
+									<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"
+										stroke="currentColor" stroke-width="1.7">
+										<rect x="3" y="3" width="18" height="18" rx="2"/>
+									</svg>
+								</span>
+							</label>
+							<label title="Stacked view">
+								<input class="visually-hidden" name="layout" type="radio" value="stack"
+									aria-label="Stacked view">
+								<span>
+									<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"
+										stroke="currentColor" stroke-width="1.7">
+										<rect x="3" y="3" width="18" height="18" rx="2"/>
+										<path d="M3 12h18"/>
+									</svg>
+								</span>
+							</label>
+							<label title="Grid view">
+								<input checked class="visually-hidden" name="layout" type="radio" value="grid"
+									aria-label="Grid view">
+								<span>
+									<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"
+										stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+										<rect x="3" y="3" width="18" height="18" rx="2"/>
+										<path d="M12 3v18M3 12h18"/>
+									</svg>
+								</span>
+							</label>
+						</fieldset>
+					</div>
+				</div>
+				<p id="workspace-message" role="status" hidden></p>
+				<button id="open-saved-windows" type="button" hidden>Open saved windows</button>
+				<div id="panels" class="panels"></div>
+			</div>
+		</div>
+		<dialog id="close-all-panels" aria-labelledby="close-all-title" aria-describedby="close-all-description">
+			<form method="dialog">
+				<h2 id="close-all-title">Close all panels?</h2>
+				<p id="close-all-description">This closes all clients and the server view, including separate windows.</p>
+				<div class="dialog-actions">
+					<button value="cancel" autofocus>Cancel</button>
+					<button value="close">Close all</button>
+				</div>
+			</form>
+		</dialog>
+		<dialog id="open-hidden-clients" aria-labelledby="open-hidden-title" aria-describedby="open-hidden-description">
+			<form method="dialog">
+				<h2 id="open-hidden-title">Open hidden clients?</h2>
+				<p id="open-hidden-description"></p>
+				<div class="dialog-actions">
+					<button value="cancel" autofocus>Cancel</button>
+					<button value="open">Open clients</button>
+				</div>
+			</form>
+		</dialog>
+		<template id="client-tab">
+			<button type="button" role="tab" aria-selected="false" tabindex="-1"></button>
+		</template>
+		<template id="empty-panel">
+			<button class="panel empty-panel" type="button" hidden></button>
+		</template>
+		<template id="demo-panel">
+			<section class="panel" role="tabpanel" hidden>
+				<header>
+					<h2></h2>
+					<div class="panel-actions">
+						<button type="button" data-detach title="Open in new window">
+							<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none"
+								stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+								<path d="M14 3h7v7m0-7-9 9m7 1v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>
+							</svg>
+						</button>
+						<button type="button" data-close title="Close client">
+							<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none"
+								stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+								<path d="m6 6 12 12m0-12L6 18"/>
+							</svg>
+						</button>
+					</div>
+				</header>
+				<iframe allow="clipboard-write"></iframe>
+				<div class="detached" hidden>
+					<p>This client is open in another window.</p>
+					<button type="button" data-focus>Go to window</button>
+					<button type="button" data-return>Bring back here</button>
+				</div>
+			</section>
+		</template>
+	</main>
+</body>
+</html>

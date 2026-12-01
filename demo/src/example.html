@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Supplies request</title>
+	<base href="http://127.0.0.1:3001/">
+	<link rel="stylesheet" href="./demo.css">
+	<script type="importmap">
+		{ "imports": { "@itrocks/sync/client": "./sync/client/index.js" } }
+	</script>
+	<script type="module" src="./client.js"></script>
+</head>
+<body class="client">
+	<main>
+		<div class="panel preview">
+			<form aria-label="Supplies request" autocomplete="off">
+				<div class="order-fields">
+					<div>
+						<label for="order-title">Request title</label>
+						<input id="order-title" name="order[title]" value="Monthly stationery restock">
+					</div>
+					<div>
+						<label for="order-department">Requesting department</label>
+						<select id="order-department" name="order[department]">
+							<option>Administration</option>
+							<option>Finance</option>
+							<option>Operations</option>
+						</select>
+					</div>
+					<div class="full-width">
+						<label for="order-notes">Notes</label>
+						<textarea id="order-notes" name="order[notes]" rows="2">For the shared supply cupboard.</textarea>
+					</div>
+				</div>
+			</form>
+		</div>
+	</main>
+</body>
+</html>

@@ -10,6 +10,7 @@ import { playPacket }             from './traffic-diagram.js'
 import { renderTrafficLegend }    from './traffic-diagram.js'
 import { setRouteNetwork }        from './traffic-diagram.js'
 import type { TrafficRoute }      from './traffic-diagram.js'
+import type { TrafficLog }        from './traffic-log.js'
 import type { TrafficClient }     from './traffic.js'
 import type { TrafficMessage }    from './traffic.js'
 import type { TrafficStatistics } from './traffic.js'
@@ -58,7 +59,8 @@ export class TrafficView
 	constructor(
 		private readonly details: HTMLDetailsElement,
 		private readonly room: string | null,
-		private readonly candidate: string | null
+		private readonly candidate: string | null,
+		private readonly log: TrafficLog
 	)
 	{
 		details.addEventListener('toggle', () => {
@@ -299,6 +301,12 @@ export class TrafficView
 		this.resetButton.disabled = this.resetting || (this.source?.readyState !== EventSource.OPEN)
 	}
 
+	private updateStatus(text: string)
+	{
+		this.status.textContent = text
+		this.log.setStatus(text)
+	}
+
 	private updateSource()
 	{
 		const runtime = this.runtime
@@ -310,7 +318,7 @@ export class TrafficView
 			this.source = undefined
 			this.updateResetButton()
 			this.clearStream()
-			this.status.textContent = this.room ? 'Server traffic unavailable.' : 'Open the server from a demo room.'
+			this.updateStatus(this.room ? 'Server traffic unavailable.' : 'Open the server from a demo room.')
 			return
 		}
 
@@ -321,17 +329,23 @@ export class TrafficView
 
 		this.source?.close()
 		this.clearStream()
-		this.status.textContent = 'Connecting to server traffic…'
+		this.updateStatus('Connecting to server traffic…')
 		const source = new EventSource(url)
 		this.source = source
 		this.updateResetButton()
-		source.onopen = () => this.updateResetButton()
+		source.onopen = () => {
+			this.log.setStatus('')
+			this.updateResetButton()
+		}
 		source.addEventListener('topology', (event: MessageEvent<string>) => {
 			this.topology = JSON.parse(event.data) as TrafficTopology
 			this.renderTopology()
 		})
 		source.addEventListener('statistics', (event: MessageEvent<string>) => {
 			this.renderStatistics(JSON.parse(event.data) as TrafficStatistics)
+		})
+		source.addEventListener('log', (event: MessageEvent<string>) => {
+			this.log.append(event.data)
 		})
 		source.onmessage = event => {
 			if (this.details.open) {
@@ -341,7 +355,7 @@ export class TrafficView
 		source.onerror = () => {
 			this.updateResetButton()
 			this.clearStream()
-			this.status.textContent = 'Reconnecting to server traffic…'
+			this.updateStatus('Reconnecting to server traffic…')
 		}
 	}
 

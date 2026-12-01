@@ -1,5 +1,7 @@
 import type { ServerMessage } from '../shared/protocol.js'
 
+export type ReceiveMessage = (data: string) => Promise<void> | void
+
 export interface Connection
 {
 	client:   string
@@ -12,6 +14,6 @@ export interface ServerSocket
 {
 	close(code: number, reason: string): void
 	onClose(listener: () => void): void
-	onMessage(listener: (data: string) => void): void
+	onMessage(listener: ReceiveMessage): void
 	send(message: string): void
 }

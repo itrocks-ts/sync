@@ -142,6 +142,7 @@ export class SyncEngine<Request> implements SyncServer<Request>
 					await this.receive(connection, message, request, user)
 				}
 			}).catch(() => close(1011, 'Sync message failed'))
+			return queue
 		})
 	}
 

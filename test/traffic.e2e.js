@@ -71,7 +71,7 @@ async function captureMotion(page, name, arrival)
 	}, { name, arrival })
 }
 
-async function connect(t, base, room, person, countBytes)
+async function connect(t, base, room, person, countBytes, structuredPresence)
 {
 	const url = new URL(base.replace(/^http/, 'ws') + '/@itrocks/sync')
 	url.searchParams.set('person', person)
@@ -92,7 +92,7 @@ async function connect(t, base, room, person, countBytes)
 			countBytes?.(data.byteLength)
 			const { type } = JSON.parse(data)
 			if (type === 'hello') {
-				socket.send(JSON.stringify({ known: [], session: 'demo:' + room, type: 'join' }))
+				socket.send(JSON.stringify({ known: [], session: 'demo:' + room, structuredPresence, type: 'join' }))
 			}
 			if (type === 'history') resolve()
 		})
@@ -386,6 +386,179 @@ test('the server shows live room statistics and sequences traffic and connection
 	await toggle.click()
 	assert.equal(await chart.isVisible(), false)
 	assert.equal(await counters.isVisible(), false)
+})
+
+test('the server log groups live recipients and supports filtering and reading older messages', async t => {
+	const browser = await openBrowser(t)
+	const base = await serveDemo(t)
+	const room = randomUUID().replaceAll('-', '')
+	const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+	errorsIn(t, page)
+	await page.goto(base + '/server-view.html?room=' + room + '&stp=0')
+	await page.waitForFunction(() => !document.querySelector('#traffic-reset').disabled)
+
+	const first = await connect(t, base, room, 'alex')
+	const second = await connect(t, base, room, 'sam', undefined, true)
+	await connect(t, base, room, 'camille')
+	const fourth = await connect(t, base, room, 'jo', undefined, true)
+	await page.locator('#server-log > summary').click()
+	assert.equal(await page.locator('#server-traffic').getAttribute('open'), null)
+	assert.equal(await page.locator('#traffic-log-filters button').count(), 15)
+	assert.deepEqual(await page.locator('#traffic-log-filters button').allTextContents(), Array(15).fill(''))
+
+	const scroll = page.locator('#traffic-log-scroll')
+	const entries = scroll.locator('li')
+	const ofKind = (kind, marker) => entries.filter({
+		has: page.locator('pre').filter({ hasText: new RegExp('"type"\\s*:\\s*"' + kind + '"') })
+			.filter({ hasText: marker })
+	})
+	const envelope = (kind, marker) => ofKind(kind, marker).locator('.traffic-log-route')
+	const colour = entry => entry.evaluate(node => getComputedStyle(node).borderLeftColor)
+	first.send(JSON.stringify({
+		type: 'cursor', session: 'demo:' + room, position: { field: { field: 'id:mixed-room' }, offset: 1 }
+	}))
+	const mixed = envelope('cursor', 'id:mixed-room')
+	await mixed.filter({ hasText: 'Server → Camille Laurent' }).waitFor()
+	assert.deepEqual(await mixed.allTextContents(), [
+		'Alex Morgan → Server', 'Server → Sam Rivera, Jo Silva', 'Server → Camille Laurent'
+	])
+
+	push(first, room, 'grouped', 1)
+	await envelope('transactions', 'grouped').waitFor()
+	assert.equal(await envelope('push', 'grouped').textContent(), 'Alex Morgan → Server')
+	assert.equal(await envelope('transactions', 'grouped').textContent(), 'Server → all but Alex Morgan')
+	assert.equal(await envelope('transactions', 'grouped').getAttribute('title'),
+		'Server → Sam Rivera, Camille Laurent, Jo Silva')
+	const stamp = ofKind('transactions', 'grouped').locator('time')
+	assert.equal(await stamp.textContent(), '00:00.001')
+	assert.equal(await ofKind('ack', 'grouped').locator('time').textContent(), '00:00.001')
+	const groupedColour = await colour(ofKind('push', 'grouped'))
+	assert.equal(await ofKind('push', 'grouped').evaluate(node => getComputedStyle(node).borderLeftWidth), '6px')
+	const pushIcon = page.getByRole('button', { name: 'Send changes (push)', exact: true }).locator('svg')
+	assert.equal(groupedColour, await pushIcon.evaluate(icon => getComputedStyle(icon).color))
+	assert.equal(await colour(ofKind('ack', 'grouped')), groupedColour)
+	assert.equal(await colour(ofKind('transactions', 'grouped')), groupedColour)
+
+	fourth.send(JSON.stringify({ session: 'demo:' + room, type: 'leave' }))
+	await entries.filter({ hasText: 'Jo Silva → Server' }).filter({ hasText: '"type":"leave"' }).waitFor()
+	await entries.last().filter({ hasText: '"type":"presence"' }).waitFor()
+	push(first, room, 'listed', 2)
+	await envelope('transactions', 'listed').waitFor()
+	assert.equal(await envelope('transactions', 'listed').textContent(), 'Server → Sam Rivera, Camille Laurent')
+
+	const relay = page.getByRole('button', { name: 'Relay changes (transactions)', exact: true })
+	await relay.click()
+	assert.equal(await relay.getAttribute('aria-pressed'), 'false')
+	assert.equal(await ofKind('transactions', 'listed').isVisible(), false)
+	push(first, room, 'filtered', 3)
+	await ofKind('transactions', 'filtered').waitFor({ state: 'attached' })
+	assert.equal(await ofKind('transactions', 'filtered').isVisible(), false)
+	assert.equal(await ofKind('push', 'filtered').isVisible(), true)
+	await relay.click()
+	assert.equal(await ofKind('transactions', 'filtered').isVisible(), true)
+
+	const rawPing = '{ "type": "ping", "sent": 1742 }'
+	second.send(rawPing)
+	second.send(rawPing)
+	await eventually(async () => (await ofKind('ping', rawPing).count()) === 2, 'Repeated messages stay distinct')
+	assert.deepEqual(await ofKind('ping', rawPing).locator('pre').allTextContents(), [rawPing, rawPing])
+	assert.deepEqual(await ofKind('ping', rawPing).first().locator('.token.property').allTextContents(), ['"type"', '"sent"'])
+	const rawJson = '{\r\n  "sample": "<b> \u00a0 </b>"\r\n}'
+	second.send(rawJson)
+	const sample = entries.locator('pre').filter({ hasText: '"sample"' })
+	await sample.locator('.token.string').waitFor()
+	assert.equal(await sample.textContent(), rawJson)
+	assert.equal(await sample.locator('b').count(), 0)
+	const bottom = () => scroll.evaluate(node => (node.scrollHeight - node.clientHeight - node.scrollTop) <= 1)
+	await eventually(bottom, 'The log follows new traffic')
+	await scroll.hover()
+	await page.mouse.wheel(0, -180)
+	await eventually(async () => !(await bottom()), 'Scrolling up pauses following')
+	const position = await scroll.evaluate(node => node.scrollTop)
+	push(first, room, 'paused', 4)
+	await ofKind('transactions', 'paused').waitFor({ state: 'attached' })
+	assert.equal(await scroll.evaluate(node => node.scrollTop), position)
+	await page.mouse.wheel(0, 4000)
+	await eventually(bottom, 'The log can be scrolled back to the bottom')
+	push(first, room, 'resumed', 5)
+	await ofKind('transactions', 'resumed').waitFor({ state: 'attached' })
+	await eventually(bottom, 'Following resumes from the bottom')
+
+	push(first, room, 'letter-first', 6)
+	push(first, room, 'letter-second', 7)
+	for (const marker of ['letter-first', 'letter-second']) {
+		await ofKind('transactions', marker).waitFor({ state: 'attached' })
+		assert.equal(await colour(ofKind('push', marker)), await colour(ofKind('ack', marker)))
+		assert.equal(await colour(ofKind('push', marker)), await colour(ofKind('transactions', marker)))
+	}
+	assert.deepEqual(new Set([
+		await colour(ofKind('push', 'letter-first')), await colour(ofKind('push', 'letter-second'))
+	]), new Set([groupedColour, 'rgb(255, 196, 0)']))
+
+	first.send(JSON.stringify({
+		session: 'demo:' + room,
+		transactions: [
+			{ client: 'test', data: { address: { field: 'title' }, value: 'New title' },
+				id: 'batch-first', timestamp: 62397, type: 'field' },
+			{ client: 'test', data: { address: { field: 'notes' }, value: 'New notes' },
+				id: 'batch-second', timestamp: 64901, type: 'field' }
+		],
+		type: 'push'
+	}))
+	const batch = ofKind('transactions', 'batch-second').locator('time')
+	await batch.waitFor()
+	assert.equal(await batch.textContent(), '01:02.397')
+	assert.match(await batch.getAttribute('title'), /T00:01:02\.397Z – .*T00:01:04\.901Z$/)
+	fourth.send(JSON.stringify({ known: [], session: 'demo:' + room, type: 'join' }))
+	const history = ofKind('history', 'batch-second').locator('time')
+	await history.waitFor()
+	assert.equal(await history.textContent(), '01:02.397')
+
+	for (const width of [390, 1000]) {
+		await page.setViewportSize({ width, height: 800 })
+		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+	}
+})
+
+test('the server log evicts old bytes even when a filter hides them', async t => {
+	const browser = await openBrowser(t)
+	const base = await serveDemo(t)
+	const room = randomUUID().replaceAll('-', '')
+	const page = await browser.newPage()
+	errorsIn(t, page)
+	await page.goto(base + '/server-view.html?room=' + room + '&stp=0&slp=1')
+	await page.waitForFunction(() => !document.querySelector('#traffic-reset').disabled)
+	const client = await connect(t, base, room, 'alex')
+	const entries = page.locator('#traffic-log-entries li')
+	const filter = page.getByRole('button', { name: 'Unclassified message', exact: true })
+	await filter.click()
+
+	const first = entries.filter({ hasText: 'old oversized log sample' })
+	const second = entries.filter({ hasText: 'new oversized log sample' })
+	client.send('old oversized log sample ' + 'é'.repeat(275_000))
+	await first.waitFor({ state: 'attached' })
+	assert.equal(await first.isVisible(), false)
+	client.send('new oversized log sample ' + 'é'.repeat(275_000))
+	await second.waitFor({ state: 'attached' })
+	assert.equal(await first.count(), 0)
+	assert.equal(await second.isVisible(), false)
+
+	client.send('x'.repeat(1_000_100))
+	const summary = entries.filter({ hasText: 'Message exceeds the 1 MB log limit' })
+	await summary.waitFor({ state: 'attached' })
+	assert.equal(await summary.isVisible(), false)
+	assert.equal(await second.count(), 1)
+
+	const reset = page.getByRole('button', { name: 'Clear log' })
+	const logHeading = page.getByRole('heading', { name: 'Server log' })
+	assert.ok((await reset.boundingBox()).x > (await logHeading.boundingBox()).x)
+	await reset.click()
+	assert.equal(await entries.count(), 0)
+	assert.equal(await reset.isDisabled(), true)
+	assert.equal(await filter.getAttribute('aria-pressed'), 'false')
+	client.send('after clearing the log')
+	await entries.filter({ hasText: 'after clearing the log' }).waitFor({ state: 'attached' })
+	assert.equal(await reset.isEnabled(), true)
 })
 
 test('traffic arrows space packets and suppress repeated icons that would wait', async t => {

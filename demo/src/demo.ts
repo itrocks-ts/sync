@@ -36,13 +36,18 @@ import { watchRuntime }              from './runtime.js'
 import './panel-focus.js'
 import { bindPanel }                 from './panel-settings.js'
 
+export type PrismToken = string | { content: PrismToken | PrismToken[], type: string }
 type SavedRow = Record<string, unknown>
 
 declare global
 {
 	interface Window
 	{
-		Prism?: { highlightElement(element: Element): void }
+		Prism?: {
+			highlightElement(element: Element): void
+			languages: { json?: object }
+			tokenize(text: string, grammar: object): PrismToken[]
+		}
 	}
 }
 

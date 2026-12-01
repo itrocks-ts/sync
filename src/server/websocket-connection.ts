@@ -1,11 +1,12 @@
 import { WebSocket }       from 'ws'
 
+import type { ReceiveMessage } from './connection.js'
 import type { SyncServer } from './server.js'
 
 export interface SocketTraffic
 {
 	disconnect(forward: () => void): void
-	receive(message: string | undefined, bytes: number, forward: (message: string) => void): void
+	receive(message: string | undefined, bytes: number, forward: ReceiveMessage): void
 	send(message: string): void
 }
 

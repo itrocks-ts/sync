@@ -12,6 +12,7 @@ import type { RuntimeSnapshot } from './runtime-state.js'
 import type { ServerRecord }    from './runtime-state.js'
 import type { ServerAdapter }   from './server-code.js'
 import { serverCode }           from './server-code.js'
+import { TrafficLog }           from './traffic-log.js'
 import { TrafficView }          from './traffic-view.js'
 
 const adapters     = element('.source-adapter')
@@ -21,6 +22,7 @@ const candidate    = params.get('candidate')
 const clientList   = element('#server-clients')
 const host         = (window.parent === window) ? window.opener : window.parent
 const language     = element('#source-language')
+const logPanel     = element<HTMLDetailsElement>('#server-log')
 const output       = element('#server-connections')
 const reason       = element('#server-reason')
 const runtimeBox   = element('#server-runtime')
@@ -33,9 +35,10 @@ let   currentCode  = ''
 let   latest: RuntimeSnapshot | undefined
 
 bindPanel(element<HTMLDetailsElement>('.code-example'), params, 'scp', () => reportSettings(false))
+bindPanel(logPanel, params, 'slp', () => reportSettings(false))
 bindPanel(trafficPanel, params, 'stp', () => reportSettings(false))
 bindDetachedNetwork(host, element('.network-actions'))
-const traffic = new TrafficView(trafficPanel, params.get('room'), candidate)
+const traffic = new TrafficView(trafficPanel, params.get('room'), candidate, new TrafficLog(logPanel))
 
 function describe(runtime: RuntimeSnapshot, server: ServerRecord | undefined)
 {

@@ -36,21 +36,24 @@ const types: Record<string, string | undefined> = {
 	'.svg': 'image/svg+xml'
 }
 
-const index  = resolve(dist, '../index.html')
-const prism  = resolve(root, 'node_modules/prismjs/prism.js')
-const assets = new Map([
+const index     = resolve(dist, '../index.html')
+const prism     = resolve(root, 'node_modules/prismjs/prism.js')
+const prismJson = 'node_modules/prismjs/components/prism-json.min.js'
+const assets    = new Map([
 	['/', index],
 	['/assets/prism.js', prism],
 	['/demo/', index],
 	['/demo/index.html', index],
 	['/index.html', index],
+	['/' + prismJson, resolve(root, prismJson)],
 	['/node_modules/prismjs/prism.js', prism]
 ])
 for (const file of [
 	'client-code.js', 'client.html', 'copy.js', 'dashboard-settings.js', 'dashboard.css', 'dashboard.js',
 	'demo.css', 'demo.js', 'element.js', 'example.html', 'network-button.css', 'network-button.js', 'network-control.js',
 	'panel-focus.js', 'panel-settings.js', 'people.js', 'plugin-options.js', 'preferences.js', 'runtime.js',
-	'server-code.js', 'server-view.html', 'server-view.js', 'traffic-diagram.js', 'traffic-view.js', 'traffic.js',
+	'server-code.js', 'server-view.html', 'server-view.js', 'traffic-diagram.js', 'traffic-log.js', 'traffic-view.js',
+	'traffic.js',
 	'window-tabs.js'
 ]) {
 	const path = resolve(dist, file)

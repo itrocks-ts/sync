@@ -632,7 +632,7 @@ test('the dashboard URL and copied link preserve panels, windows and open sectio
 	const first = page.frameLocator('iframe[title="Client 1"]')
 	const second = page.frameLocator('iframe[title="Client 2"]')
 	const server = page.frameLocator('iframe[title="Server"]')
-	const sectionSettings = url => [...new URL(url).searchParams].filter(([key]) => /^(?:stp|scp|cp\d+)$/.test(key))
+	const sectionSettings = url => [...new URL(url).searchParams].filter(([key]) => /^(?:stp|slp|scp|cp\d+)$/.test(key))
 	assert.equal(await page.getByRole('heading', { name: 'sync', exact: true }).getByRole('link').getAttribute('href'),
 		'https://www.npmjs.com/package/@itrocks/sync')
 	assert.equal(await page.locator('main.dashboard').evaluate(element => getComputedStyle(element).padding), '10px')
@@ -640,14 +640,16 @@ test('the dashboard URL and copied link preserve panels, windows and open sectio
 	assert.equal(await page.getByText('Edit a field in one client and check the others.').count(), 0)
 	assert.equal(await first.getByRole('button', { name: 'Copy demo link to clipboard' }).count(), 0)
 	await server.locator('#server-traffic[open]').waitFor()
+	assert.equal(await server.locator('#server-log[open]').count(), 0)
 	assert.equal(await server.locator('.code-example[open]').count(), 0)
 	assert.deepEqual(sectionSettings(page.url()), [])
 	await server.locator('#server-traffic > summary').click()
+	await server.locator('#server-log > summary').click()
 	await server.locator('.code-example > summary').click()
 	await eventually(() => {
 		const params = new URL(page.url()).searchParams
-		return (params.get('stp') === '0') && (params.get('scp') === '1')
-	}, 'The two server sections are saved in the dashboard URL')
+		return (params.get('stp') === '0') && (params.get('slp') === '1') && (params.get('scp') === '1')
+	}, 'The server sections are saved in the dashboard URL')
 	await layoutChoice(page, 2).click()
 	assert.equal(await page.getByRole('radio', { name: 'Stacked view' }).isChecked(), true)
 	for (const width of [1200, 390]) {
@@ -684,7 +686,7 @@ test('the dashboard URL and copied link preserve panels, windows and open sectio
 	assert.match(copied.search, /&w7(?:&|$)/)
 	assert.deepEqual(Object.fromEntries(copied.searchParams), {
 		layout: 'stack', plugins: 'fields',
-		s: '', scp: '1', stp: '0',
+		s: '', scp: '1', slp: '1', stp: '0',
 		c1: '1', cp1: '1', c2: '', c3: '', c4: '', c5: '', c6: '', w7: '', cp7: '1', c8: ''
 	})
 	const current = new URL(page.url())
@@ -727,8 +729,10 @@ test('the dashboard URL and copied link preserve panels, windows and open sectio
 	await restored.getByRole('tab', { name: 'Server', exact: true }).click()
 	const restoredServer = restored.frameLocator('iframe[title="Server"]')
 	await restoredServer.locator('.code-example[open]').waitFor()
+	assert.equal(await restoredServer.locator('#server-log[open]').count(), 1)
 	assert.equal(await restoredServer.locator('#server-traffic[open]').count(), 0)
 	await restoredServer.locator('.code-example > summary').click()
+	await restoredServer.locator('#server-log > summary').click()
 	await restoredServer.locator('#server-traffic > summary').click()
 	await eventually(() => !sectionSettings(restored.url()).length, 'Returning to the defaults removes the parameters')
 	await restored.getByRole('button', { name: 'Copy demo link to clipboard' }).click()

@@ -108,8 +108,9 @@ let   active: string | null = saved.clients.length ? ('client-' + saved.clients[
 let   mode = saved.layout
 
 const serverURL = new URL('./server-view.html', import.meta.url)
+const serverSections = [['scp', '1'], ['slp', '1'], ['stp', '0']] as const
 serverURL.searchParams.set('room', room)
-for (const [key, value] of [['scp', '1'], ['stp', '0']]) {
+for (const [key, value] of serverSections) {
 	if (settings.searchParams.get(key) === value) {
 		serverURL.searchParams.set(key, value)
 	}
@@ -641,8 +642,9 @@ function writeLayout(url: URL)
 		}
 		const query = view.url.searchParams
 		if (id === 'server') {
-			setPanelQuery(url.searchParams, 'scp', query.get('scp') === '1' ? '1' : null)
-			setPanelQuery(url.searchParams, 'stp', query.get('stp') === '0' ? '0' : null)
+			for (const [key, value] of serverSections) {
+				setPanelQuery(url.searchParams, key, query.get(key) === value ? value : null)
+			}
 		}
 		else {
 			setPanelQuery(url.searchParams, 'cp' + suffix, query.get('cp') === '1' ? '1' : null)

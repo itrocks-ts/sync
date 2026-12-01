@@ -15,6 +15,7 @@ type TrafficEvent = 'connect' | 'disconnect' | 'incoming' | 'outgoing'
 
 interface TrafficOrigin
 {
+	done: Promise<void>
 	id: number
 	request: IncomingMessage
 }
@@ -51,11 +52,16 @@ function observeTraffic(onTraffic: NonNullable<WebSocketSyncOptions['onTraffic']
 				current.exit(forward)
 			},
 			receive(message, bytes, forward) {
-				const origin = { id: ++ next, request }
+				let complete!: () => void
+				const done = new Promise<void>(resolve => { complete = resolve })
+				const origin = { done, id: ++ next, request }
 				report('incoming', origin, message, bytes)
 				// Keep the originating message through the server's async receive queue and broadcasts.
 				if (message !== undefined) {
-					current.run(origin, forward, message)
+					void Promise.resolve(current.run(origin, forward, message)).then(complete, complete)
+				}
+				else {
+					complete()
 				}
 			},
 			send(message) {

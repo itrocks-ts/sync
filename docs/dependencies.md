@@ -82,7 +82,8 @@ The returned `close()` removes the sync route and closes its connections.
 
 The optional `onTraffic(request, event, origin?, message?, bytes?)` callback observes WebSocket upgrades, closures, incoming
 messages and outgoing messages (`connect`, `disconnect`, `incoming` and `outgoing`). Each incoming message has an
-origin with its identifier and upgrade request. Outgoing messages carry the origin that triggered them, including
+origin with its identifier, upgrade request and a `done` promise that resolves after processing.
+Outgoing messages carry the origin that triggered them, including
 when the server broadcasts to other clients. Incoming and outgoing events include the payload size in bytes.
 For text messages, the callback also receives the message as a string.
 This option is also available on the standalone and Express adapters.

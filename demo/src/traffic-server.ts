@@ -7,14 +7,18 @@ import { userColour }               from '../../dist/client/user-colour.js'
 import type { WebSocketSyncOptions } from '../../dist/server/websocket.js'
 import { demoPerson }             from './people.js'
 import { people }                 from './people.js'
+import { maxTrafficLogBytes }      from './traffic.js'
 import type { NetworkOutages }   from './traffic.js'
 import type { TrafficClient }     from './traffic.js'
+import { trafficColour }         from './traffic.js'
 import { trafficIcons }           from './traffic.js'
+import type { TrafficLogMessage } from './traffic.js'
+import type { TrafficLogTime }    from './traffic.js'
 import type { TrafficMessage }    from './traffic.js'
 import type { TrafficStatistics } from './traffic.js'
 import type { TrafficTopology }   from './traffic.js'
 
-type TrafficData = TrafficMessage | TrafficStatistics | TrafficTopology
+type TrafficData = TrafficLogMessage | TrafficMessage | TrafficStatistics | TrafficTopology
 
 interface ConnectedClient extends TrafficClient
 {
@@ -27,10 +31,19 @@ interface DashboardOutages extends Pick<NetworkOutages, 'clients' | 'server'>
 	dashboard: string
 }
 
+interface LogExchange
+{
+	colour: string
+	times: ReadonlyMap<string, number>
+}
+
 interface Room
 {
 	clients: Map<Socket, ConnectedClient>
 	forwarded: Set<string>
+	lastLetter?: string
+	letters: Map<number, LogExchange>
+	log?: OutgoingLog[]
 	network: Map<WebSocket, DashboardOutages>
 	paused: Map<number, PausedClient>
 	statistics: TrafficStatistics
@@ -41,8 +54,22 @@ interface Room
 
 interface ObservedMessage
 {
+	receipts?: unknown
 	transactions?: unknown
 	type?: unknown
+}
+
+interface OutgoingLog
+{
+	clients: ConnectedClient[]
+	kind: TrafficLogMessage['kind']
+	letter?: string
+	origin?: number
+	originClient?: number
+	payload: string
+	targets: Map<number, string>
+	time: number
+	transactionTime?: TrafficLogTime
 }
 
 interface PausedClient
@@ -61,8 +88,19 @@ interface Registration
 const clientLimit     = 6
 const emptyStatistics = { bytes: 0, forwarded: 0, stored: 0, transmissions: 0 }
 const heartbeat       = 15_000
+const letterColours   = ['#ffc400', '#ff466d', '#ff8a30', '#f35cff', '#4ae4ff', '#ffd9f3', '#b89bff']
 const numbers         = new Map(Object.keys(people).map((person, index) => [person, index + 1]))
 const reconnectWindow = 8000
+
+function colourDistance(first: number, second: number): number
+{
+	// Weight RGB differences by their approximate visual impact.
+	const red       = (first >> 16) - (second >> 16)
+	const green     = ((first >> 8) & 255) - ((second >> 8) & 255)
+	const blue      = (first & 255) - (second & 255)
+	const redWeight = 2 + ((first >> 16) + (second >> 16)) / 512
+	return redWeight * red ** 2 + 4 * green ** 2 + (5 - redWeight) * blue ** 2
+}
 
 function networkState(room: Room, dashboard: string | null, number?: number)
 {
@@ -102,12 +140,61 @@ function readMessage(message?: string): ObservedMessage | undefined
 
 function publish(viewers: Iterable<ServerResponse>, event: string, value: TrafficData)
 {
-	const message = 'event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'
-	for (const response of viewers) {
-		if (!response.write(message)) {
-			response.destroy()
+	let data = JSON.stringify(value)
+	if ('payload' in value) {
+		const size = Buffer.byteLength(data)
+		if (size > maxTrafficLogBytes) {
+			data = JSON.stringify({ ...value, payload: 'Message exceeds the 1 MB log limit (' + size + ' bytes).' })
 		}
 	}
+	const message = 'event: ' + event + '\ndata: ' + data + '\n\n'
+	for (const response of viewers) {
+		// A single large frame can exceed the high-water mark on a healthy connection.
+		if (response.writableLength > 1_000_000) {
+			response.destroy()
+		}
+		else {
+			response.write(message)
+		}
+	}
+}
+
+function readTransactionTimes(message?: ObservedMessage, exchange?: LogExchange): Map<string, number>
+{
+	const times = new Map<string, number>()
+	if (Array.isArray(message?.transactions)) {
+		for (const transaction of message.transactions) {
+			const id   = transaction?.id
+			const time = transaction?.timestamp
+			if ((typeof id === 'string') && !times.has(id) && (typeof time === 'number') && (Math.abs(time) <= 8.64e15)) {
+				times.set(id, time)
+			}
+		}
+	}
+
+	const receipts = message?.receipts
+	if (exchange && (message?.type === 'ack') && receipts && (typeof receipts === 'object')) {
+		for (const id of Object.keys(receipts)) {
+			const time = exchange.times.get(id)
+			if ((time !== undefined) && !times.has(id)) {
+				times.set(id, time)
+			}
+		}
+	}
+	return times
+}
+
+function transactionTime(times: ReadonlyMap<string, number>): TrafficLogTime | undefined
+{
+	if (!times.size) return
+
+	let first = Infinity
+	let last  = -Infinity
+	for (const time of times.values()) {
+		first = Math.min(first, time)
+		last  = Math.max(last, time)
+	}
+	return { first, last }
 }
 
 export class DemoTraffic
@@ -136,8 +223,9 @@ export class DemoTraffic
 			this.removeIfEmpty(entry.id, room)
 		}
 		else {
+			const time    = room.viewers.size ? Date.now() : undefined
 			const visible = room.viewers.size && room.topology.clients.some(({ id }) => id === client.id)
-			const parsed  = (visible || (event === 'outgoing')) ? readMessage(message) : undefined
+			const parsed  = (room.viewers.size || (event === 'outgoing')) ? readMessage(message) : undefined
 			const kind    = messageKind(parsed)
 
 			room.statistics.transmissions ++
@@ -151,8 +239,10 @@ export class DemoTraffic
 				room.statistics.forwarded = room.forwarded.size
 			}
 			this.publishStatistics(room)
+			if (time === undefined) return
+
+			const source = origin && this.registered.get(origin.request.socket)
 			if (visible) {
-				const source = origin && this.registered.get(origin.request.socket)
 				const author = ((kind === 'push') || (kind === 'transactions')) && (source?.room === room)
 					? source.client
 					: undefined
@@ -164,6 +254,27 @@ export class DemoTraffic
 					incoming: origin?.id,
 					kind
 				})
+			}
+			if (event === 'incoming') {
+				this.flushLog(room)
+				const letter = this.chooseLetter(room, kind ?? 'unknown')
+				const times  = readTransactionTimes(parsed)
+				if (origin) {
+					room.letters.set(origin.id, { colour: letter, times })
+					void origin.done.then(() => room.letters.delete(origin.id))
+				}
+				this.publishLog(room, {
+					kind: kind ?? 'unknown',
+					letter,
+					payload: message ?? ('Binary frame (' + bytes + ' bytes)'),
+					source: client.name,
+					targets: ['Server'],
+					time,
+					transactionTime: transactionTime(times)
+				})
+			}
+			else if (message !== undefined) {
+				this.logOutgoing(room, client, message, parsed, time, origin?.id, source?.client.id)
 			}
 		}
 	}
@@ -307,10 +418,113 @@ export class DemoTraffic
 		this.update(room)
 	}
 
+	private chooseLetter(room: Room, kind: TrafficLogMessage['kind'])
+	{
+		const preferred = trafficColour(kind)
+		const used      = new Set([...room.letters.values()].map(({ colour }) => colour))
+		if (room.lastLetter) {
+			used.add(room.lastLetter)
+		}
+		if (!used.has(preferred)) return preferred
+
+		const references = [...used].filter(colour => colour.startsWith('#')).map(colour => parseInt(colour.slice(1), 16))
+		let   alternative: string | undefined
+		let   best       = 0
+		for (const colour of letterColours) {
+			if (used.has(colour)) continue
+			const rgb      = parseInt(colour.slice(1), 16)
+			const distance = Math.min(...references.map(reference => colourDistance(rgb, reference)))
+			if (distance > best) {
+				alternative = colour
+				best        = distance
+			}
+		}
+		if (alternative) return alternative
+
+		for (let index = 0; ; index ++) {
+			const hue = (index * 137.507764) % 360
+			if ((hue > 65) && (hue < 185)) continue
+			const colour = 'hsl(' + hue + ' 80% 65%)'
+			if (!used.has(colour)) return colour
+		}
+	}
+
 	private clearCounters(room: Room)
 	{
 		room.forwarded.clear()
 		room.statistics = { ...emptyStatistics, stored: room.statistics.stored }
+	}
+
+	private flushLog(room: Room)
+	{
+		const pending = room.log
+		if (!pending) return
+
+		room.log = undefined
+		for (const log of pending) {
+			const missing   = log.clients.filter(client => !log.targets.has(client.id))
+			const forwarded = (log.kind === 'cursor') || (log.kind === 'range') || (log.kind === 'transactions')
+			const excluded  = (missing.length === 1)
+				&& ((log.targets.size > 1) || (forwarded && (missing[0].id === log.originClient)))
+				? missing[0].name
+				: undefined
+			this.publishLog(room, {
+				excluded,
+				kind: log.kind,
+				letter: log.letter,
+				payload: log.payload,
+				source: 'Server',
+				targets: [...log.targets.values()],
+				time: log.time,
+				transactionTime: log.transactionTime
+			})
+		}
+	}
+
+	private logOutgoing(
+		room: Room, client: ConnectedClient, payload: string, parsed: ObservedMessage | undefined,
+		time: number, origin?: number, originClient?: number
+	)
+	{
+		const pending = room.log
+		const current = pending?.findLast(log => (log.payload === payload) && (log.origin === origin))
+		if (current && !current.targets.has(client.id)) {
+			current.targets.set(client.id, client.name)
+			return
+		}
+
+		const exchange          = (origin === undefined) ? undefined : room.letters.get(origin)
+		const log: OutgoingLog = {
+			clients: [...room.clients].filter(([socket]) => !socket.destroyed).map(([, client]) => client),
+			kind: messageKind(parsed) ?? 'unknown',
+			letter: exchange?.colour,
+			origin,
+			originClient,
+			payload,
+			targets: new Map([[client.id, client.name]]),
+			time,
+			transactionTime: transactionTime(readTransactionTimes(parsed, exchange))
+		}
+		if (pending) {
+			pending.push(log)
+			return
+		}
+
+		const batch = [log]
+		room.log = batch
+		// A broadcast is synchronous, including wire variants for peers with different capabilities.
+		queueMicrotask(() => {
+			if (room.log === batch) {
+				this.flushLog(room)
+			}
+		})
+	}
+
+	private publishLog(room: Room, message: TrafficLogMessage)
+	{
+		const letter = message.letter ?? this.chooseLetter(room, message.kind)
+		room.lastLetter = letter
+		publish(room.viewers, 'log', { ...message, letter })
 	}
 
 	private publishStatistics(room: Room)
@@ -371,6 +585,7 @@ export class DemoTraffic
 			room = {
 				clients: new Map(),
 				forwarded: new Set(),
+				letters: new Map(),
 				network: new Map(),
 				paused: new Map(),
 				statistics: { ...emptyStatistics },

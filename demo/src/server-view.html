@@ -7,6 +7,7 @@
 	<link rel="stylesheet" href="./demo.css">
 	<link rel="stylesheet" href="./network-button.css">
 	<script defer data-manual src="../../node_modules/prismjs/prism.js"></script>
+	<script defer src="../../node_modules/prismjs/components/prism-json.min.js"></script>
 	<script type="module" src="./server-view.js"></script>
 </head>
 <body>
@@ -125,6 +126,16 @@ npm start</code></pre>
 					<h3 id="traffic-key-title">Messages</h3>
 					<ul id="traffic-key"></ul>
 				</aside>
+			</div>
+		</details>
+		<details id="server-log" class="configuration">
+			<summary><h2 id="server-log-title">Server log</h2></summary>
+			<button id="traffic-log-reset" type="button" disabled>Clear log</button>
+			<div id="traffic-log-filters" role="group" aria-label="Filter by message type"></div>
+			<p id="traffic-log-status" role="status"></p>
+			<div id="traffic-log-scroll" role="region" aria-labelledby="server-log-title" tabindex="0">
+				<p id="traffic-log-empty">Waiting for messages…</p>
+				<ol id="traffic-log-entries" role="list"></ol>
 			</div>
 		</details>
 		<details class="configuration code-example">

@@ -1,4 +1,5 @@
 import type { TrafficClient }  from './traffic.js'
+import { trafficColours }      from './traffic.js'
 import type { TrafficMessage } from './traffic.js'
 import { trafficIcons }        from './traffic.js'
 
@@ -42,7 +43,7 @@ const clientFrame = { halfHeight: 24, halfWidth: 56, rounding: 9, strokeWidth: 1
 const frameGap    = 8
 const iconLimit   = 2
 const lane        = 10
-const legendLabels = {
+export const trafficLabels = {
 	hello: 'Greeting',
 	join: 'Join session',
 	history: 'History',
@@ -294,9 +295,7 @@ export function playPacket(route: TrafficRoute, { author, colour, direction, kin
 	})
 	const badge  = graphic('g', { transform: 'translate(0 ' + (inward ? -lane : lane) + ')' })
 	const glyph  = graphic('use', { href: '#traffic-icon-' + icon, x: -9, y: -9, width: 18, height: 18 })
-	if (colour) {
-		packet.style.setProperty('--traffic-packet-colour', colour)
-	}
+	packet.style.color = colour ?? trafficColours[icon]
 	badge.append(glyph)
 	packet.append(badge)
 	route.packets.append(packet)
@@ -366,14 +365,20 @@ function positionRoute(route: TrafficRoute, angle: number)
 
 export function renderTrafficLegend(list: HTMLElement)
 {
-	for (const kind of Object.keys(legendLabels) as (keyof typeof legendLabels)[]) {
-		const name = trafficIcons[kind]
-		const icon = graphic('svg', { 'aria-hidden': 'true', 'data-icon': name, viewBox: '0 0 20 20' })
+	for (const kind of Object.keys(trafficLabels) as (keyof typeof trafficLabels)[]) {
 		const item = document.createElement('li')
-		icon.append(graphic('use', { href: '#traffic-icon-' + name, width: 20, height: 20 }))
-		item.append(icon, legendLabels[kind])
+		item.append(trafficIcon(kind), trafficLabels[kind])
 		list.append(item)
 	}
+}
+
+export function trafficIcon(kind: keyof typeof trafficIcons | 'unknown')
+{
+	const name = (kind === 'unknown') ? kind : trafficIcons[kind]
+	const icon = graphic('svg', { 'aria-hidden': 'true', 'data-icon': name, viewBox: '0 0 20 20' })
+	icon.style.color = trafficColours[name]
+	icon.append(graphic('use', { href: '#traffic-icon-' + name, width: 20, height: 20 }))
+	return icon
 }
 
 export function setRouteNetwork(route: TrafficRoute, client: TrafficClient)

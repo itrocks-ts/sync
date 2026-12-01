@@ -199,6 +199,14 @@ Select **Reset counters** to start a new count of forwarded changes, transmissio
 The memory counter shows the current journal size. The counters return to zero when the room's last client disconnects.
 Packets on each arrow are spaced apart. Consecutive changes from the same user can overlap. A repeated icon
 that would have to wait is skipped when two copies of that icon are already moving or queued on the arrow.
+
+Open **Server log** to see the raw messages exchanged with the server. JSON has syntax highlighting, and the sender,
+recipients and UTC timestamp appear at the top right. For a batch, the timestamp shows the oldest transaction and the
+tooltip shows the time span. Messages without transactions show when they passed through the server.
+Matching coloured borders identify a message and its replies or forwards. A broadcast appears once with all its recipients.
+Use the message icons to show or hide individual types.
+The log keeps up to 1 MB of recent traffic, including entries hidden by filters, and follows new messages when scrolled
+to the bottom. Select **Clear log** to empty the current view.
 Open **Server code** and choose JS or TS with Fastify, Express or Standalone to see a runnable example.
 
 To run the example on its own, copy **Server code** to `server.mjs` or `server.mts` and follow the commands in it.
@@ -226,8 +234,9 @@ top-right corner shares these settings. `c1=1` places client 1 in the first pane
 of view and `w2` opens client 2 in a separate window. `s=4` places the server in the fourth panel and `ws`
 opens it in its own window. The link restores the clients listed in it. If the browser blocks
 restored pop-ups, select **Open saved windows**.
-The link includes `stp=0` when **Server traffic** is closed, `scp=1` when **Server code** is open and
-`cp1=1` when **Client code** for client 1 is open. Each client has its own `cp` parameter, using its number.
+The link includes `stp=0` when **Server traffic** is closed, `slp=1` when **Server log** is open, `scp=1` when
+**Server code** is open and `cp1=1` when **Client code** for client 1 is open. Each client has its own `cp`
+parameter, using its number.
 Opening the copied link starts a new collaboration room with those settings.
 
 Select plugins independently in the dashboard's left-hand menu. The selection applies to its embedded and detached

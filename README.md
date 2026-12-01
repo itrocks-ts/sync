@@ -187,6 +187,8 @@ npm start
 Run `npm run build:demo` from the package root to compile the TypeScript and copy the client and server pages
 and styles from `demo/src/` to `demo/dist/`. The dashboard opens from `demo/index.html`.
 To start the demo launcher from the package root, run `npm run start:demo`.
+Use `npm run dev` in `demo/` or `npm run dev:demo` from the package root to watch both source directories.
+The development launcher rebuilds and restarts the server after a successful build.
 
 Open the printed URL, normally `http://127.0.0.1:3001/`. Three clients share a supplies request in the grid.
 Change its title in one client and check it in the others. The **Server** panel lists and counts the clients connected

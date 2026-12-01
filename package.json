@@ -77,6 +77,7 @@
 		"build": "tsc",
 		"build:demo": "npm --prefix demo run build",
 		"dev": "tsx watch src/server/cli.ts",
+		"dev:demo": "npm --prefix demo run dev",
 		"prepack": "npm run build",
 		"start": "node dist/server/cli.js",
 		"start:demo": "npm --prefix demo start",

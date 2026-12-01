@@ -3,7 +3,7 @@
 	"private": true,
 	"scripts": {
 		"build": "npm --prefix .. run build && tsc && node -e \"require('node:fs').cpSync('src', 'dist', { recursive: true, filter: path => !path.endsWith('.ts') })\"",
-		"dev": "npm start",
+		"dev": "node dev.js",
 		"postinstall": "npm --prefix .. install",
 		"start": "npm run build && node dist/server.js"
 	},

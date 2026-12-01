@@ -30,6 +30,7 @@ interface Services
 	user(): User | undefined
 }
 
+type Ack     = Extract<Message, { type: 'ack' }>
 type Message = Extract<ServerMessage, { session: string }>
 
 export class FormSession
@@ -133,10 +134,7 @@ export class FormSession
 		const journal = this.journal
 		switch (message.type) {
 			case 'ack':
-				for (const transaction of message.transactions) {
-					journal?.confirm(transaction)
-				}
-				this.outbox.acknowledge(message.ids)
+				this.acknowledge(message)
 				this.lifecycle?.changed()
 				this.pump()
 				break
@@ -181,6 +179,29 @@ export class FormSession
 				this.receiveTransactions(message.transactions, message.recovered)
 				break
 		}
+	}
+
+	private acknowledge({ receipts, transactions }: Ack): void
+	{
+		const journal = this.journal
+		if (journal) {
+			for (const [id, receipt] of Object.entries(receipts)) {
+				if (receipt === null) {
+					const transaction = journal.get(id)
+					if (transaction) {
+						journal.confirm(transaction)
+					}
+				}
+				else {
+					const [proof, user] = (typeof receipt === 'string') ? [receipt, this.services.user()] : receipt
+					journal.confirm({ id, proof, user })
+				}
+			}
+			for (const transaction of transactions ?? []) {
+				journal.confirmCanonical(transaction)
+			}
+		}
+		this.outbox.acknowledge([...Object.keys(receipts), ...(transactions?.map(({ id }) => id) ?? [])])
 	}
 
 	private cursor(position: CursorPosition | null): void

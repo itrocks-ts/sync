@@ -27,7 +27,7 @@ export class Journal
 		return true
 	}
 
-	confirm(transaction: Transaction): void
+	confirm(transaction: Pick<Transaction, 'id' | 'proof' | 'user'>): void
 	{
 		const earlier = this.get(transaction.id)
 		if (!earlier) return
@@ -36,6 +36,14 @@ export class Journal
 		earlier.user  = transaction.user
 		if (this.pending.delete(earlier.id)) {
 			this.confirmed.add(earlier)
+			this.sorted = undefined
+		}
+	}
+
+	confirmCanonical(transaction: Transaction): void
+	{
+		if (this.pending.delete(transaction.id)) {
+			this.confirmed.add(transaction)
 			this.sorted = undefined
 		}
 	}

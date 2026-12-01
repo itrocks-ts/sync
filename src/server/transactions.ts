@@ -1,13 +1,14 @@
-import type { ClientMessage }   from '../shared/protocol.js'
-import { compareTransactions } from '../shared/protocol.js'
-import type { Transaction }    from '../shared/protocol.js'
-import type { User }           from '../shared/protocol.js'
-import { acknowledge }         from './acknowledgments.js'
-import { broadcast }           from './broadcast.js'
-import type { Connection }     from './connection.js'
-import type { Receipts }       from './receipts.js'
-import type { JournalObserver } from './server.js'
-import type { Session }        from './sessions.js'
+import type { ClientMessage }       from '../shared/protocol.js'
+import { compareTransactions }     from '../shared/protocol.js'
+import type { Transaction }         from '../shared/protocol.js'
+import type { User }                from '../shared/protocol.js'
+import type { AcceptedTransaction } from './acknowledgments.js'
+import { acknowledge }             from './acknowledgments.js'
+import { broadcast }               from './broadcast.js'
+import type { Connection }          from './connection.js'
+import type { Receipts }            from './receipts.js'
+import type { JournalObserver }     from './server.js'
+import type { Session }             from './sessions.js'
 
 type Push = Extract<ClientMessage, { type: 'push' }>
 
@@ -18,7 +19,7 @@ export class Transactions
 
 	push(session: Session, connection: Connection, user: User, { detached, transactions }: Push)
 	{
-		const accepted = new Map<string, Transaction>()
+		const accepted = new Map<string, AcceptedTransaction>()
 
 		const live:      Transaction[] = []
 		const recovered: Transaction[] = []
@@ -29,7 +30,7 @@ export class Transactions
 			const known = session.journal.get(transaction.id)
 
 			if (known) {
-				accepted.set(known.id, known)
+				accepted.set(known.id, { sent: transaction, stored: known })
 				continue
 			}
 
@@ -37,7 +38,7 @@ export class Transactions
 			const current = receipt.transaction
 			const batch   = receipt.recovered ? recovered : live
 
-			accepted.set(current.id, current)
+			accepted.set(current.id, { sent: transaction, stored: current })
 			batch.push(current)
 		}
 
@@ -51,7 +52,7 @@ export class Transactions
 			if (detached) {
 				session.deferEviction = true
 			}
-			connection.send(acknowledge(session.id, [...accepted.values()]))
+			connection.send(acknowledge(session.id, accepted.values(), user))
 		}
 
 		const retained = (transaction: Transaction) => session.journal.get(transaction.id) === transaction

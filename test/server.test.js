@@ -318,16 +318,16 @@ test('compacts field writes before broadcasting and replaying history while ackn
 	await bob.join()
 	alice.send({ type: 'push', session: form, transactions: [first] })
 	const initial = await alice.take('ack')
-	assert.deepEqual((await bob.take('transactions')).transactions, initial.transactions)
+	assert.deepEqual(initial.receipts, { [first.id]: (await bob.take('transactions')).transactions[0].proof })
 
 	alice.send({ type: 'push', session: form, transactions: latest })
 	const ack  = await alice.take('ack')
 	const live = await bob.take('transactions')
-	assert.deepEqual(ack.ids, latest.map(write => write.id))
+	assert.deepEqual(Object.keys(ack.receipts), latest.map(write => write.id))
 	assert.deepEqual(live.transactions.map(write => write.id), [winner.id])
 
 	alice.send({ type: 'push', session: form, transactions: [first, tied] })
-	assert.deepEqual((await alice.take('ack')).ids, [first.id, tied.id])
+	assert.deepEqual(Object.keys((await alice.take('ack')).receipts), [first.id, tied.id])
 	await bob.ping()
 	assert.equal(bob.messages.some(message => message.type === 'transactions'), false)
 
@@ -335,6 +335,45 @@ test('compacts field writes before broadcasting and replaying history while ackn
 	assert.deepEqual((await newcomer.join()).transactions, live.transactions)
 	assert.equal(live.transactions[0].user.name, 'Alice')
 	assert.deepEqual((await newcomer.join(form, [winner.id])).transactions, [])
+})
+
+test('compact acknowledgements reuse the local transaction and send the stored copy only for a conflict', async t =>
+{
+	const connect = await openEndpoint(t)
+	const alice   = await connect('Alice')
+	const bob     = await connect('Bob')
+	const edit    = transaction(10, { address: { field: 'notes' }, value: 'a'.repeat(10_000) })
+
+	await alice.join()
+	await bob.join()
+	alice.send({ type: 'push', session: form, transactions: [edit] })
+
+	const { transactions: [signed] } = await bob.take('transactions')
+	const compact = { type: 'ack', session: form, receipts: { [edit.id]: signed.proof } }
+	assert.deepEqual(await alice.take('ack'), compact)
+
+	alice.send({ type: 'push', session: form, transactions: [edit, edit] })
+	assert.deepEqual(await alice.take('ack'), compact)
+
+	bob.send({ type: 'push', session: form, transactions: [edit] })
+	assert.deepEqual(await bob.take('ack'), {
+		type: 'ack', session: form, receipts: { [edit.id]: [signed.proof, signed.user] }
+	})
+
+	const other = transaction(11, 'other edit')
+	bob.send({ type: 'push', session: form, transactions: [{ ...edit, data: 'different' }, other] })
+	const { transactions: [forwarded] } = await alice.take('transactions')
+	assert.deepEqual(await bob.take('ack'), {
+		type: 'ack', session: form, receipts: { [other.id]: forwarded.proof }, transactions: [signed]
+	})
+
+	alice.send({ type: 'leave', session: form })
+	bob.send({ type: 'leave', session: form })
+	await Promise.all([alice.ping(), bob.ping()])
+	assert.deepEqual((await bob.join(form, [edit.id])).missing, [edit.id])
+	bob.send({ type: 'push', session: form, transactions: [signed] })
+	assert.deepEqual(await bob.take('ack'), { type: 'ack', session: form, receipts: { [edit.id]: null } })
+	assert.deepEqual((await alice.join()).transactions, [signed])
 })
 
 test('deduplicates retransmission and restores a sorted journal from partial client histories', async t =>
@@ -359,7 +398,7 @@ test('deduplicates retransmission and restores a sorted journal from partial cli
 
 	const initialAck = await alice.take('ack')
 
-	assert.deepEqual(initialAck.ids, [recent.id, old.id])
+	assert.deepEqual(initialAck.receipts, { [recent.id]: first.transactions[1].proof, [old.id]: first.transactions[0].proof })
 
 	// Alice reconnects with her pre-acknowledgment journal.
 	await alice.close()
@@ -374,7 +413,7 @@ test('deduplicates retransmission and restores a sorted journal from partial cli
 
 	const repeated = await reconnect.take('ack')
 
-	assert.deepEqual(repeated.transactions, [first.transactions[1]])
+	assert.deepEqual(repeated.receipts, { [recent.id]: first.transactions[1].proof })
 
 	await bob.ping()
 	assert.equal(bob.messages.some(message => message.type === 'transactions'), false)
@@ -389,7 +428,7 @@ test('deduplicates retransmission and restores a sorted journal from partial cli
 	assert.deepEqual(recovery.missing, [old.id])
 
 	bob.send({ type: 'push', session: form, transactions: [first.transactions[0]] })
-	assert.deepEqual((await bob.take('ack')).transactions, [first.transactions[0]])
+	assert.deepEqual((await bob.take('ack')).receipts, { [old.id]: null })
 
 	const partial = await reconnect.join(form, [recent.id])
 
@@ -478,11 +517,14 @@ test('reattributes altered and cross-form replays to the authenticated participa
 	const alice   = await connect('Alice')
 	const bob     = await connect('Bob')
 	const other   = `${form}-other`
+	const edit    = transaction(10, 'original')
 
 	await alice.join()
-	alice.send({ type: 'push', session: form, transactions: [transaction(10, 'original')] })
+	alice.send({ type: 'push', session: form, transactions: [edit] })
 
-	const { transactions: [signed] } = await alice.take('ack')
+	const { receipts } = await alice.take('ack')
+	const { user }     = await alice.take('hello')
+	const signed       = { ...edit, proof: receipts[edit.id], user }
 
 	await alice.close()
 	await bob.join()
@@ -494,8 +536,12 @@ test('reattributes altered and cross-form replays to the authenticated participa
 	const tampered = await bob.take('ack')
 	const moved    = await bob.take('ack')
 
-	assert.deepEqual([tampered.transactions[0].user.id, moved.transactions[0].user.id], ['bob', 'bob'])
-	assert.ok([tampered, moved].every(ack => ack.transactions[0].proof !== signed.proof))
+	for (const { session, receipts } of [tampered, moved]) {
+		const { transactions: [stored] } = await bob.join(session)
+		assert.equal(stored.user.id, 'bob')
+		assert.equal(stored.proof, receipts[signed.id])
+		assert.notEqual(stored.proof, signed.proof)
+	}
 })
 
 test('retains a detached write for a reconnecting participant and then evicts it', async t =>
@@ -510,7 +556,8 @@ test('retains a detached write for a reconnecting participant and then evicts it
 	await alice.join()
 	alice.send({ type: 'push', session: form, transactions: [pending], detached: true })
 
-	const acknowledgment = await alice.take('ack')
+	const { receipts } = await alice.take('ack')
+	const { user }     = await alice.take('hello')
 
 	alice.send({ type: 'leave', session: form })
 	await alice.ping()
@@ -518,7 +565,7 @@ test('retains a detached write for a reconnecting participant and then evicts it
 
 	const history = await bob.join()
 
-	assert.deepEqual(history.transactions, acknowledgment.transactions)
+	assert.deepEqual(history.transactions, [{ ...pending, proof: receipts[pending.id], user }])
 
 	bob.send({ type: 'leave', session: form })
 	await bob.ping()

@@ -27,11 +27,21 @@ test('journal keeps chronological order and confirms a duplicate without losing 
 	assert.equal(journal.add(tx('a', 0), true), false)
 	assert.deepEqual(journal.transactions().map(value => value.id), ['b', 'a', 'z'])
 	assert.deepEqual(journal.ids(), ['z', 'a'])
-	journal.confirm({ ...tx('a', 0), proof: 'test', user: { id: 'a', name: 'Alex' } })
+	journal.confirm({ id: 'a', proof: 'test', user: { id: 'a', name: 'Alex' } })
 	assert.equal(journal.get('a').timestamp, 8)
 	assert.equal(journal.get('a').proof, 'test')
 	journal.correct(50)
 	assert.equal(journal.transactions()[0].timestamp, 53)
+})
+
+test('a conflicting acknowledgement retains the canonical content and its proof', () => {
+	const journal   = new Journal()
+	const canonical = { ...tx('same'), data: 'stored', proof: 'test', user: { id: 'a', name: 'Alex' } }
+	journal.add(tx('same'))
+	journal.confirmCanonical(canonical)
+
+	assert.deepEqual(journal.ids(), ['same'])
+	assert.deepEqual(journal.transactions(), [canonical])
 })
 
 test('journal compacts confirmed values without losing the last shared value during an offline edit', () => {

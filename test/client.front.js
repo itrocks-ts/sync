@@ -119,13 +119,19 @@ test('debounce waits for an ACK per field while independent fields proceed and a
 
 test('local values survive a simultaneous disconnect, history loss, and removal before ACK', async t => {
 	const { pages: [first, second], wires: [firstWire, secondWire], collaboration, server } = await pages(t, 2, ['fields'])
-	await first.locator('#text').fill('superseded')
-	await eventually(async () => await second.locator('#text').inputValue() === 'superseded', 'First value is shared')
-	await first.locator('#text').fill('kept in the journal')
-	await eventually(async () => await second.locator('#text').inputValue() === 'kept in the journal',
+	await second.locator('#text').fill('superseded')
+	await eventually(async () => await first.locator('#text').inputValue() === 'superseded', 'First value is shared')
+	await second.locator('#text').fill('kept in the journal')
+	await eventually(async () => await first.locator('#text').inputValue() === 'kept in the journal',
 		'The replacement value is shared')
-	await eventually(() => firstWire.filter(message => message.type === 'ack').length === 2,
+	await eventually(() => secondWire.filter(message => message.type === 'ack').length === 2,
 		'Both values were acknowledged')
+	const [superseded, latest] = pushes(secondWire, 'field')
+	const latestAck = secondWire.filter(message => message.type === 'ack')[1]
+	const proof     = latestAck.receipts[latest.id]
+	const user      = secondWire.find(message => message.type === 'hello').user
+	assert.match(proof, /^[a-f0-9]{64}$/)
+	assert.equal(latestAck.transactions, undefined)
 
 	const oldConnections = firstWire.filter(message => message.type === 'hello').length
 	collaboration.close()
@@ -146,8 +152,8 @@ test('local values survive a simultaneous disconnect, history loss, and removal 
 		'Pending value survives DOM loss')
 	assert.equal(await second.locator('#text').inputValue(), 'kept in the journal')
 	assert.ok(secondWire.some(message => (message.type === 'history') && message.missing?.length))
-	await eventually(() => pushes(secondWire, 'field').length > 0, 'The surviving peer restores its journal')
-	assert.deepEqual(pushes(secondWire, 'field').map(transaction => transaction.data.value), ['kept in the journal'])
+	await eventually(() => pushes(secondWire, 'field').length > 2, 'The surviving peer restores its journal')
+	assert.deepEqual(pushes(secondWire, 'field'), [superseded, latest, { ...latest, proof, user }])
 	assert.equal(await first.locator('form[name=shared]').count(), 0)
 })
 

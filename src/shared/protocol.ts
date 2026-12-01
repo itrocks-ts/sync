@@ -1,4 +1,6 @@
 
+export type AckReceipt = string | [proof: string, user: User] | null
+
 export type ClientMessage =
 	| { type: 'ping', sent: number }
 	| { type: 'join', session: string, known: string[] }
@@ -13,7 +15,7 @@ export type ServerMessage =
 	| { type: 'pong', sent: number, time: number }
 	| { type: 'history', session: string, transactions: Transaction[], missing: string[] }
 	| { type: 'transactions', session: string, transactions: Transaction[], recovered?: boolean }
-	| { type: 'ack', session: string, ids: string[], transactions: Transaction[] }
+	| { type: 'ack', session: string, receipts: Record<string, AckReceipt>, transactions?: Transaction[] }
 	| { type: 'presence', session: string, participants: Participant[] }
 	| { type: 'cursor', session: string, client: string, position: CursorPosition | null }
 	| { type: 'range', session: string, client: string, selection: RangeSelection | null }

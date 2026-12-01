@@ -116,11 +116,17 @@ test('the demo shares every virtually retained range in all three types of text 
 		await dragText(page, field, 12, 18, true)
 		await eventually(async () => (await remote.count()) === 2, id + ' sends both disjoint highlights',
 			() => wire.filter(message => message.type === 'range').slice(-8))
+		const finalOffset = await field.evaluate(async control => {
+			const { selectionOf } = await import('/dist/client/plugins/cursor/selection.js')
+			return selectionOf(control)?.focus
+		})
+		await eventually(() => wire.some(({ direction, selection, type }) => (direction === 'in') && (type === 'range')
+			&& (selection?.field.field === 'id:' + id) && (selection.ranges.length === 2)
+			&& (selection.ranges[1].end === finalOffset)), id + ' relays the final range after dragging')
+		await remote.last().evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 		const left  = await remote.first().boundingBox()
 		const right = await remote.last().boundingBox()
 		assert.ok(right.x > left.x + left.width, id + ' leaves the gap unhighlighted')
-		assert.ok(wire.some(({ direction, selection, type }) => (direction === 'in') && (type === 'range')
-			&& (selection?.field.field === 'id:' + id) && (selection.ranges.length === 2)))
 
 		await second.locator('#order-title').click()
 		await field.blur()

@@ -265,7 +265,10 @@ test('focus stays cleared when the window blurs and another field receives DOM f
 	await first.evaluate(() => window.dispatchEvent(new Event('focus')))
 	await badge.waitFor()
 	const outline = second.locator('.itrocks-sync-focus')
-	assert.deepEqual(await outline.boundingBox(), await second.locator('#other').boundingBox())
+	await eventually(async () => {
+		assert.deepEqual(await outline.boundingBox(), await second.locator('#other').boundingBox())
+		return true
+	}, 'The restored focus frame is positioned on the newly focused field')
 })
 
 test('250 edits in a 500-field form avoid whole-form control scans', async t => {

@@ -51,7 +51,7 @@ const assets    = new Map([
 for (const file of [
 	'client-code.js', 'client.html', 'copy.js', 'dashboard-settings.js', 'dashboard.css', 'dashboard.js',
 	'demo.css', 'demo.js', 'element.js', 'example.html', 'network-button.css', 'network-button.js', 'network-control.js',
-	'panel-focus.js', 'panel-settings.js', 'people.js', 'plugin-options.js', 'preferences.js', 'runtime.js',
+	'panel-focus.js', 'panel-settings.js', 'people.js', 'plugin-options.js', 'preferences.js', 'runtime.js', 'scroll-fade.js',
 	'server-code.js', 'server-view.html', 'server-view.js', 'traffic-diagram.js', 'traffic-log.js', 'traffic-view.js',
 	'traffic.js',
 	'window-tabs.js'

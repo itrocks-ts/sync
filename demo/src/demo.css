@@ -3,10 +3,22 @@
 	--border: #d5e2dc;
 	--ink: #15362e;
 	--muted: #50655d;
+	--page-background: #eff4f0;
 	--soft: #eaf2ed;
-	background: #eff4f0;
+	background: var(--page-background);
 	color: var(--ink);
 	font: 100% / 1.5 system-ui, sans-serif;
+}
+
+:root[data-scroll-more]::after {
+	background: linear-gradient(transparent, var(--page-background) 10px);
+	block-size: 15px;
+	content: '';
+	inset-block-end: 0;
+	inset-inline: 0;
+	pointer-events: none;
+	position: fixed;
+	z-index: 3;
 }
 
 body, h1, h2, h3, p, pre {

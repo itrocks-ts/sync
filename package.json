@@ -11,8 +11,8 @@
 	},
 	"description": "Lets people on different devices edit the same HTML form together in real time",
 	"devDependencies": {
-		"@itrocks/edit-components": "^0.7.0",
-		"@itrocks/table": "^0.14.1",
+		"@itrocks/edit-components": "latest",
+		"@itrocks/table": "latest",
 		"@types/node": "^24.10.0",
 		"@types/ws": "^8.18.2",
 		"express": "^5.3.0",
@@ -94,5 +94,5 @@
 		"test:visual": "npm run build:demo && node --test --test-isolation=none test/*.visual.js"
 	},
 	"type": "module",
-	"version": "0.7.0"
+	"version": "0.7.1"
 }

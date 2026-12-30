@@ -174,7 +174,19 @@ model.join('report:12')
 
 Call `model.update(changes)` after a local edit. In `apply(values)`, merge incoming changes and refresh the view.
 Call `model.join(key)` when switching records, `model.join('')` to leave and `model.destroy()` to stop.
+When another device joins, its initial personal values only fill gaps in the existing draft.
 Use a separate selector when running `sync()` on other forms on the same page.
+
+### Editing alone
+
+Sync keeps the WebSocket open while you are the only client on a form. Typing, changing rows, moving the cursor
+and selecting text generate no messages. The client keeps the latest pending value per field and the structural
+changes in memory. Each WebSocket connection carries a Sync ping and a WebSocket control ping every 30 seconds.
+
+When a second tab or device joins, even for the same account, the client sends the pending changes with their
+original timestamps and shares the current focus, cursor and selection. Live updates pause again when the last
+other client leaves. Each form has its own participant list. Personal fields wait for another device or tab
+of the same account.
 
 ### Reconnection and saving
 
@@ -184,12 +196,13 @@ supports it. Concurrent edits to the same text can replace each other.
 
 Transactions are deduplicated by UUID. Each browser journal keeps the latest confirmed write per raw field address.
 While a field awaits acknowledgement, new edits replace its one waiting value. Other fields can still update.
-After three seconds without an acknowledgement, the client sends a small ping on the same connection.
+During live editing, the client sends a small ping after three seconds without an acknowledgement.
 The server processes messages in order, so the client retries only writes still unconfirmed when the pong arrives.
 The server keeps the latest write per raw field address and sends that value to joining browsers that need it.
 On reconnection the browser and server exchange the parts of their journals that the other side is missing.
-A form can disappear with writes still pending, for example during partial navigation.
+If partial navigation removes a form, the client finishes sending pending writes even when alone, then leaves.
 The outbox keeps those writes until acknowledgement while releasing the old form's DOM and active journal.
+Closing the tab discards any unsent changes.
 The server stores journals in memory and briefly retains a journal for a detached write after the last peer leaves.
 At least one surviving browser journal is needed to rebuild history that has
 also been lost on the server.

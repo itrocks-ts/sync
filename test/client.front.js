@@ -49,6 +49,148 @@ function pushes(wire, type)
 		.flatMap(message => message.transactions).filter(transaction => transaction.type === type)
 }
 
+test('a reconnect alone keeps queued edits local until a peer joins and skips the remaining debounce', async t => {
+	const { collaboration, pages: [first, peer], server, wires: [wire] } = await pages(
+		t, 2, ['fields'], undefined, { debounce: 60_000 }
+	)
+	await eventually(() => wire.some(frame => frame.participants?.length === 2), 'Both editors are present')
+	collaboration.close()
+	await peer.evaluate(() => window.fixture.destroy())
+	await first.locator('#text').fill('offline')
+
+	const start       = wire.length
+	const replacement = serveSync({ getUser: () => ({ id: 'alex', name: 'Alex' }), server })
+
+	t.after(() => replacement.close())
+	await eventually(() => wire.slice(start).filter(frame => frame.participants?.length === 1).length === 2,
+		'The editor has rejoined both forms alone')
+	await first.locator('#other').fill('alone')
+	assert.deepEqual(pushes(wire, 'field'), [])
+
+	await peer.evaluate(async () => {
+		const { sync } = await import('/dist/client/index.js')
+		window.fixture = sync()
+	})
+	await eventually(async () => (await peer.locator('#other').inputValue()) === 'alone', 'No debounce on arrival')
+	assert.equal(await peer.locator('#text').inputValue(), 'offline')
+	assert.deepEqual(pushes(wire, 'field').map(tx => tx.data.value), ['offline', 'alone'])
+})
+
+test('a sole editor keeps edits and presence local until another device joins the same form', async t => {
+	const plugins = ['cursor', 'fields', 'focus', 'range']
+
+	const { pages: [first], url, wires: [wire] } = await pages(t, 1, plugins)
+
+	const peer = await first.context().browser().newPage()
+	const text = first.locator('#text')
+
+	errorsIn(t, peer)
+	await eventually(() => wire.filter(frame => frame.type === 'presence').length === 2, 'Both forms are open')
+
+	const sent   = () => wire.filter(frame => (frame.direction === 'out') && !['join', 'ping'].includes(frame.type))
+	const settle = () => first.evaluate(() => new Promise(resolve => {
+		requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+	}))
+
+	await first.locator('#independent').fill('other form')
+	await first.locator('#other').fill('second field')
+	await text.fill('')
+	await text.pressSequentially('draft')
+	await text.evaluate(input => input.setSelectionRange(1, 4))
+	await settle()
+	assert.deepEqual(sent(), [])
+
+	await peer.goto(url + '/fixture')
+	const join = () => peer.evaluate(async plugins => {
+		const api = await import('/dist/client/index.js')
+
+		window.fixture = api.sync({
+			plugins:  plugins.map(name => api[name]()),
+			selector: 'form[name=shared]',
+			server:   '/@itrocks/sync?person=alex'
+		})
+	}, plugins)
+
+	await join()
+	await eventually(async () => (await peer.locator('#text').inputValue()) === 'draft', 'The second device catches up')
+	assert.equal(await peer.locator('#other').inputValue(), 'second field')
+	assert.equal(await peer.locator('#independent').inputValue(), 'isolated')
+	assert.deepEqual(pushes(wire, 'field').map(tx => tx.data.value), ['second field', 'draft'])
+	await eventually(() => sent().length === 4, 'One batch and the current focus, cursor and selection')
+	assert.deepEqual(sent().map(frame => frame.type).sort(), ['cursor', 'focus', 'push', 'range'])
+	assert.equal(sent().find(frame => frame.type === 'cursor').position.offset, 4)
+	assert.deepEqual(sent().find(frame => frame.type === 'range').selection.ranges, [{ start: 1, end: 4 }])
+
+	await text.fill('live')
+	await eventually(async () => (await peer.locator('#text').inputValue()) === 'live', 'Live edits continue')
+	await text.evaluate(input => input.setSelectionRange(0, 2))
+	await eventually(() => sent().some(frame => frame.selection?.ranges[0]?.end === 2), 'Selection is shared')
+
+	const before = wire.length
+	await peer.evaluate(() => window.fixture.destroy())
+	await eventually(() => wire.slice(before).some(frame => frame.participants?.length === 1), 'Alone again')
+
+	const count = sent().length
+	await text.fill('next draft')
+	await text.blur()
+	await settle()
+	assert.equal(sent().length, count)
+
+	await join()
+	await eventually(async () => (await peer.locator('#text').inputValue()) === 'next draft', 'Resumes a second time')
+	await eventually(() => sent().slice(count).some(frame => frame.field === null), 'Old focus clears')
+	assert.ok(sent().slice(count).some(frame => frame.position === null))
+	assert.ok(sent().slice(count).some(frame => frame.selection === null))
+})
+
+test('personal model edits made alone take priority over a second device’s initial values', async t => {
+	const browser = await openBrowser(t)
+	const { url } = await startDemo(t, { '/draft': '<form><input name="note" data-sync-personal></form>' })
+
+	async function open(person)
+	{
+		const page = await browser.newPage()
+		const wire = observeWire(page)
+
+		errorsIn(t, page)
+		await page.goto(url + '/draft')
+		await page.evaluate(async person => {
+			const { syncModel } = await import('/dist/client/index.js')
+			const input         = document.querySelector('input')
+
+			window.model = syncModel(input.form, {
+				apply(values)
+				{
+					input.value = values.note
+				},
+				endpoint: '/@itrocks/sync?person=' + person,
+				read:     () => ({ note: input.value })
+			})
+			window.model.join('draft')
+		}, person)
+		await eventually(() => wire.some(frame => frame.type === 'presence'), 'Model is subscribed')
+
+		return { page, wire }
+	}
+
+	const first = await open('alex')
+	await first.page.evaluate(() => {
+		document.querySelector('input').value = 'private'
+		window.model.update({ note: 'private' })
+	})
+	const other = await open('sam')
+	assert.deepEqual(pushes(first.wire, 'field'), [])
+
+	const peer = await open('alex')
+	await eventually(async () => (await peer.page.locator('input').inputValue()) === 'private', 'Personal edit arrives')
+	assert.equal(await first.page.locator('input').inputValue(), 'private')
+	assert.equal(await other.page.locator('input').inputValue(), '')
+	assert.deepEqual(pushes(first.wire, 'field').map(tx => tx.data.value), ['private'])
+
+	const late = await open('alex')
+	assert.equal(await late.page.locator('input').inputValue(), 'private')
+})
+
 test('standard controls, selection, dynamic form, reset and author rendering synchronise without echo', async t => {
 	const { pages: [first, second], wires: [firstWire, secondWire] } = await pages(t, 2)
 	await second.locator('#text').focus()

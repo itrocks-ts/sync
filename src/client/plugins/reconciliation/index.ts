@@ -153,7 +153,8 @@ class Reconciliation
 			}
 
 			const historical = this.#historical.get(collection) ?? new Set<string>()
-			if (!this.context.replaying() && !historical.has(row)) {
+			// A row created before the peer joined may already be in its saved copy.
+			if (!this.context.replaying() && (data.deferred !== true) && !historical.has(row)) {
 				if (this.#isInitial(collection, row)) {
 					this.#rescan = true
 				}

@@ -84,5 +84,13 @@ export const PERSONAL     = '@personal:'
 
 export function compareTransactions(a: Transaction, b: Transaction): number
 {
+	// A joining device's initial model values can only fill gaps in the shared draft.
+	const fallback = Number(isFallback(b)) - Number(isFallback(a))
+	if (fallback) return fallback
 	return (a.timestamp - b.timestamp) || (a.id > b.id ? 1 : a.id < b.id ? -1 : 0)
+}
+
+function isFallback(transaction: Transaction): boolean
+{
+	return (transaction.type === 'field') && ((transaction.data as { fallback?: boolean } | null)?.fallback === true)
 }

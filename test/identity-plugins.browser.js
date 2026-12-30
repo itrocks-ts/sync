@@ -233,12 +233,13 @@ test('joining a live session reconciles the persisted row and propagates its ide
 
 	await author.evaluate(() => document.querySelector('#actors').insertAdjacentHTML('beforeend',
 		'<li><input name="actors[1][name]" value="Earlier name"></li>'))
-	const original = await acknowledgedTransaction(wire, 'add-row')
 	await author.locator('li:last-child input').fill('Saved actor')
-	await acknowledgedTransaction(wire, 'field')
+	assert.equal(wire.some(message => message.type === 'push'), false)
 
 	const newcomer = await browser.newPage()
 	await newcomer.goto(url + '?saved')
+	const original = await acknowledgedTransaction(wire, 'add-row')
+	await acknowledgedTransaction(wire, 'field')
 	let association
 	await eventually(() => {
 		association = wire.filter(message => (message.direction === 'in') && (message.type === 'transactions'))

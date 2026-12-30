@@ -63,13 +63,13 @@ export function syncModel(root: Element, options: Options)
 		}
 	})
 
-	function publish(personal: boolean, values: ModelFields)
+	function publish(personal: boolean, values: ModelFields, fallback?: true)
 	{
 		const writer = writers.get(personal)
 		if (!writer) return
 		for (const [field, value] of Object.entries(values)) {
 			if ((value === undefined) || (names.get(field) !== personal)) continue
-			writer.publish('field', { address: { field }, value }, field)
+			writer.publish('field', { address: { field }, fallback, value }, field)
 		}
 	}
 
@@ -111,7 +111,8 @@ export function syncModel(root: Element, options: Options)
 									delete initial[update.address.field]
 								}
 							}
-							publish(personal, initial)
+							// Another device may still be sending the edits it made alone.
+							publish(personal, initial, (participants.length > 1) ? true : undefined)
 						}
 						if (!pending.size) {
 							options.onStatus?.('connected')

@@ -1,5 +1,6 @@
 import type { ClientMessage }     from '../shared/protocol.js'
 import type { CursorPosition }    from '../shared/protocol.js'
+import type { Participant }       from '../shared/protocol.js'
 import { PERSONAL }               from '../shared/protocol.js'
 import type { RangeSelection }    from '../shared/protocol.js'
 import type { ServerMessage }     from '../shared/protocol.js'
@@ -48,6 +49,7 @@ export class FormSession
 	private ready       = false
 	private retired     = false
 	private selection   : RangeSelection | null = null
+	private shared      = false
 	private timer?      : ReturnType<typeof setTimeout>
 
 	constructor(private session: string, private services: Services)
@@ -114,6 +116,7 @@ export class FormSession
 		clearTimeout(this.timer)
 		this.connection = undefined
 		this.ready      = false
+		this.shared     = false
 		this.lifecycle?.presence([])
 	}
 
@@ -147,9 +150,7 @@ export class FormSession
 				this.pump()
 				break
 			case 'denied':
-				this.ready = false
-				clearTimeout(this.timer)
-				this.lifecycle?.presence([])
+				this.disconnect()
 				break
 			case 'history': {
 				this.receiveTransactions(message.transactions, true)
@@ -163,18 +164,12 @@ export class FormSession
 					}
 				}
 				this.ready = true
-				this.focus(this.field, true)
-				if (this.position) {
-					this.sendCursor()
-				}
-				if (this.selection) {
-					this.sendRange()
-				}
 				this.lifecycle?.changed()
 				this.pump()
 				break
 			}
 			case 'presence':
+				this.updateSharing(message.participants)
 				this.lifecycle?.presence(message.participants, this.connection)
 				break
 			case 'cursor':
@@ -216,7 +211,7 @@ export class FormSession
 	{
 		if (sameCursor(this.position, position)) return
 		this.position = position
-		if (this.ready) {
+		if (this.ready && this.shared) {
 			this.sendCursor()
 		}
 	}
@@ -230,7 +225,7 @@ export class FormSession
 	{
 		if (sameRange(this.selection, selection)) return
 		this.selection = selection
-		if (this.ready) {
+		if (this.ready && this.shared) {
 			this.sendRange()
 		}
 	}
@@ -244,7 +239,7 @@ export class FormSession
 	{
 		if (!always && (this.field === field)) return
 		this.field = field
-		if (this.ready) {
+		if (this.ready && this.shared) {
 			this.services.send({ type: 'focus', session: this.session, field })
 		}
 	}
@@ -279,7 +274,8 @@ export class FormSession
 			this.services.retired()
 			return
 		}
-		if (!this.ready) return
+		// A detached form must finish delivery before it can leave the session.
+		if (!this.ready || (this.lifecycle && !this.shared)) return
 		const now  = performance.now()
 		const next = this.outbox.pump(now, transactions => {
 			const detached = this.lifecycle ? undefined : true
@@ -300,6 +296,33 @@ export class FormSession
 			.sort(compareTransactions)
 		if (fresh.length) {
 			this.lifecycle?.receive(fresh, replay)
+		}
+	}
+
+	private updateSharing(participants: readonly Participant[]): void
+	{
+		const shared = participants.length > 1
+		if (this.shared === shared) return
+		this.shared = shared
+		if (!this.lifecycle || !this.ready) return
+		if (!shared) {
+			clearTimeout(this.timer)
+			return
+		}
+
+		this.outbox.skipDebounce()
+		this.pump()
+
+		// The server may still have our focus and selection from the previous peer.
+		const self = participants.find(participant => participant.client === this.connection)
+		if (!sameCursor(this.position, self?.cursor)) {
+			this.sendCursor()
+		}
+		if (!sameRange(this.selection, self?.range)) {
+			this.sendRange()
+		}
+		if (this.field !== (self?.field ?? null)) {
+			this.focus(this.field, true)
 		}
 	}
 

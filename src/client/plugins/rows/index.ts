@@ -133,6 +133,7 @@ export function rows(): Plugin
 			let   dirty           = false
 			let   pending         = false
 			let   revision        = collections.revision
+			let   shared          = false
 
 			const remember = () => {
 				const mounted = collections.states()
@@ -178,8 +179,9 @@ export function rows(): Plugin
 								context.publish('add-row', {
 									after,
 									collection: collection.id,
+									deferred:   shared ? undefined : true,
 									row,
-									values: context.snapshot(element)
+									values:     context.snapshot(element)
 								})
 								dirty = true
 							}
@@ -209,6 +211,10 @@ export function rows(): Plugin
 					})
 					revision = collections.revision
 					remember()
+				},
+				presence(participants)
+				{
+					shared = participants.length > 1
 				},
 				receive(transaction) {
 					dirty ||= (transaction.type === 'add-row') || (transaction.type === 'remove-row')

@@ -110,6 +110,13 @@ export class Outbox
 		}
 	}
 
+	skipDebounce(): void
+	{
+		for (const waiting of this.deferred.values()) {
+			waiting.due = 0
+		}
+	}
+
 	transactions(): Transaction[]
 	{
 		return [...this.outstanding.values()].map(entry => entry.tx)

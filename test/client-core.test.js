@@ -46,7 +46,7 @@ test('a conflicting acknowledgement retains the canonical content and its proof'
 
 test('journal compacts confirmed values without losing the last shared value during an offline edit', () => {
 	const journal = new Journal()
-	const outbox  = new Outbox(100)
+	const outbox  = new Outbox(100, assert.fail)
 	const field   = (id, timestamp, row = 'row:one') => ({
 		...tx(id, timestamp), data: { address: { collection: 'table', row, field: 'name' }, value: id }
 	})
@@ -81,11 +81,17 @@ test('journal compacts confirmed values without losing the last shared value dur
 })
 
 test('outbox sends the newest value per field and prepares it only once across retries', () => {
-	const queue = new Outbox(100)
-	const sent = []
 	const prepared = []
-	const send = values => { sent.push(values.map(value => value.id)); return true }
+	const probes   = []
+	const queue    = new Outbox(100, ids => probes.push(ids))
+	const sent     = []
+
 	const prepare = value => prepared.push(value.id)
+	const send    = values => {
+		sent.push(values.map(value => value.id))
+		return true
+	}
+
 	queue.plan(tx('a'), 0, 'one')
 	queue.plan(tx('b'), 40, 'one')
 	queue.plan(tx('c'), 0, 'two')
@@ -93,9 +99,13 @@ test('outbox sends the newest value per field and prepares it only once across r
 	assert.equal(queue.pump(100, send, prepare), 140)
 	assert.equal(queue.pump(140, send, prepare), 3100)
 	queue.plan(tx('d'), 150, 'one')
-	assert.equal(queue.pump(250, send, prepare), 350)
+	assert.equal(queue.pump(250, send, prepare), 3100)
 	assert.deepEqual(sent, [['c'], ['b']])
 	assert.equal(queue.pump(3100, send, prepare), 3140)
+	assert.deepEqual(probes, [['c']])
+	assert.deepEqual(sent, [['c'], ['b']])
+	queue.resume(3120, probes[0])
+	queue.pump(3120, send, prepare)
 	assert.deepEqual(sent.at(-1), ['c'])
 	queue.acknowledge(['b', 'c', 'unrecognised'])
 	queue.pump(3200, send, prepare)
@@ -106,7 +116,7 @@ test('outbox sends the newest value per field and prepares it only once across r
 })
 
 test('outbox retains a pending offline transfer and retries with the same UUID after resume', () => {
-	const queue = new Outbox(100)
+	const queue = new Outbox(100, assert.fail)
 	const transaction = tx('offline')
 	const sent = []
 	queue.plan(transaction, 0)

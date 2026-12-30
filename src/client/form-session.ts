@@ -27,6 +27,7 @@ interface Services
 	inputPairs? : string | InputPairOptions
 	plugins     : readonly Plugin[]
 
+	probe(done: () => void): void
 	retired(): void
 	send(message: ClientMessage): boolean
 	user(): User | undefined
@@ -51,7 +52,13 @@ export class FormSession
 
 	constructor(private session: string, private services: Services)
 	{
-		this.outbox = new Outbox(services.debounce)
+		this.outbox = new Outbox(services.debounce, ids => {
+			services.probe(() => {
+				if (!this.ready || this.retired) return
+				this.outbox.resume(performance.now(), ids)
+				this.pump()
+			})
+		})
 	}
 
 	attach(form: HTMLFormElement, connection?: string): void

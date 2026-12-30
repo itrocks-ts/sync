@@ -160,6 +160,46 @@ test('debounce waits for an ACK per field while independent fields proceed and a
 	assert.ok(pushes(firstWire, 'field').every(transaction => transaction.data.value !== 'intermediate'))
 })
 
+test('slow delivery sends only the first and latest contenteditable values', { timeout: 15_000 }, async t => {
+	const held  = []
+	const probe = Promise.withResolvers()
+	let   slow  = false
+	const { pages: [first, second], wires: [wire] } = await pages(t, 2, ['fields'], async (page, index) => {
+		if (index) return
+		await page.routeWebSocket('**/@itrocks/sync?*', client => {
+			const server = client.connectToServer()
+			server.onMessage(data => {
+				if (slow) {
+					held.push(() => client.send(data))
+					if (JSON.parse(data.toString()).type === 'pong') {
+						probe.resolve()
+					}
+					return
+				}
+				client.send(data)
+			})
+		})
+	})
+
+	const edit = first.locator('#editable')
+	const peer = second.locator('#editable')
+	slow = true
+	await edit.fill('first')
+	await eventually(async () => await peer.innerText() === 'first', 'First value reached the other device')
+	await edit.fill('second')
+	await edit.fill('latest')
+	await probe.promise
+	assert.equal(pushes(wire, 'field').length, 1)
+	assert.ok(held.length >= 2)
+
+	slow = false
+	for (const send of held) {
+		send()
+	}
+	await eventually(async () => await peer.innerText() === 'latest', 'Latest value follows the delayed ACK')
+	assert.deepEqual(pushes(wire, 'field').map(entry => entry.data.value), ['first', 'latest'])
+})
+
 test('local values survive a simultaneous disconnect, history loss, and removal before ACK', async t => {
 	const { pages: [first, second], wires: [firstWire, secondWire], collaboration, server } = await pages(t, 2, ['fields'])
 	await second.locator('#text').fill('superseded')

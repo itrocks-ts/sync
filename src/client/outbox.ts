@@ -4,6 +4,7 @@ interface Outstanding
 {
 	key?  : string
 	retry : number
+	sent? : boolean
 	tx    : Transaction
 }
 
@@ -21,8 +22,7 @@ export class Outbox
 	private deferred    = new Map<string, Waiting>()
 	private outstanding = new Map<string, Outstanding>()
 
-	constructor(private delay: number)
-	{}
+	constructor(private delay: number, private verify: (ids: string[]) => void) {}
 
 	acknowledge(ids: readonly string[]): void
 	{
@@ -60,25 +60,38 @@ export class Outbox
 	{
 		const active = new Set([...this.outstanding.values()].map(entry => entry.key))
 		for (const [key, waiting] of this.deferred) {
-			if (waiting.due > now) continue
-			if (active.has(key)) {
-				waiting.due = now + Math.max(this.delay, 10)
-				continue
-			}
+			if ((waiting.due > now) || active.has(key)) continue
 			prepare?.(waiting.tx)
 			this.outstanding.set(waiting.tx.id, { key, retry: now, tx: waiting.tx })
 			this.deferred.delete(key)
 		}
-		const ready = [...this.outstanding.values()].filter(entry => entry.retry <= now)
+		const expired: string[]      = []
+		const ready:   Outstanding[] = []
+		for (const entry of this.outstanding.values()) {
+			if (entry.retry > now) continue
+			if (entry.sent) {
+				entry.retry = Infinity
+				expired.push(entry.tx.id)
+			}
+			else {
+				ready.push(entry)
+			}
+		}
+		if (expired.length) {
+			this.verify(expired)
+		}
 		for (let index = 0; index < ready.length; index += 100) {
 			const chunk = ready.slice(index, index + 100)
 			if (!send(chunk.map(entry => entry.tx))) break
 			for (const entry of chunk) {
 				entry.retry = now + RETRY
+				entry.sent  = true
 			}
 		}
 		let next = Infinity
-		for (const waiting of this.deferred.values()) {
+		for (const [key, waiting] of this.deferred) {
+			// The acknowledgement restarts the pump for this field.
+			if (active.has(key)) continue
 			next = Math.min(next, waiting.due)
 		}
 		for (const entry of this.outstanding.values()) {
@@ -87,10 +100,13 @@ export class Outbox
 		return next
 	}
 
-	resume(now: number): void
+	resume(now: number, ids = this.ids()): void
 	{
-		for (const entry of this.outstanding.values()) {
+		for (const id of ids) {
+			const entry = this.outstanding.get(id)
+			if (!entry) continue
 			entry.retry = now
+			entry.sent  = false
 		}
 	}
 

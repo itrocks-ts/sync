@@ -72,6 +72,7 @@ export function connect(options: SyncOptions)
 				ignore:      options.ignore,
 				inputPairs:  options.inputPairs,
 				plugins,
+				probe:       done => transport.probe(done),
 				retired:     () => sessions.delete(key),
 				send:        message => transport.send(message),
 				user:        () => user

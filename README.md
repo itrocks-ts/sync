@@ -183,6 +183,9 @@ The current winner is applied while the field is focused and the client preserve
 supports it. Concurrent edits to the same text can replace each other.
 
 Transactions are deduplicated by UUID. Each browser journal keeps the latest confirmed write per raw field address.
+While a field awaits acknowledgement, new edits replace its one waiting value. Other fields can still update.
+After three seconds without an acknowledgement, the client sends a small ping on the same connection.
+The server processes messages in order, so the client retries only writes still unconfirmed when the pong arrives.
 The server keeps the latest write per raw field address and sends that value to joining browsers that need it.
 On reconnection the browser and server exchange the parts of their journals that the other side is missing.
 A form can disappear with writes still pending, for example during partial navigation.

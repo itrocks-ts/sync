@@ -14,6 +14,7 @@ export class Transport
 
 	private closed     = false
 	private heartbeat? : ReturnType<typeof setInterval>
+	private pending    = new Map<() => void, number>()
 	private readyTimer?: ReturnType<typeof setTimeout>
 	private retryTimer?: ReturnType<typeof setTimeout>
 	private socket?    : WebSocket
@@ -91,6 +92,11 @@ export class Transport
 			if (message.type === 'pong') {
 				lastPong = this.clock.local()
 				this.clock.measure(message.sent, message.time, lastPong)
+				for (const [done, sent] of this.pending) {
+					if (sent > message.sent) continue
+					this.pending.delete(done)
+					done()
+				}
 				probes ++
 				if (probes >= 3) {
 					ready()
@@ -111,6 +117,15 @@ export class Transport
 		})
 	}
 
+	// The server processes messages in order. A pong follows any ACK for the preceding writes.
+	probe(done: () => void): void
+	{
+		const sent = this.clock.local()
+		if (this.send({ type: 'ping', sent })) {
+			this.pending.set(done, sent)
+		}
+	}
+
 	send(message: ClientMessage): boolean
 	{
 		if (!this.socket || (this.socket.readyState !== WebSocket.OPEN)) return false
@@ -120,6 +135,7 @@ export class Transport
 
 	private clearTimers(): void
 	{
+		this.pending.clear()
 		clearInterval(this.heartbeat)
 		clearTimeout(this.readyTimer)
 		clearTimeout(this.retryTimer)

@@ -1,20 +1,21 @@
-import type { ClientMessage }  from '../shared/protocol.js'
-import type { CursorPosition } from '../shared/protocol.js'
-import type { RangeSelection } from '../shared/protocol.js'
-import type { ServerMessage }  from '../shared/protocol.js'
-import type { Transaction }    from '../shared/protocol.js'
-import type { User }           from '../shared/protocol.js'
-import { compareTransactions } from '../shared/protocol.js'
-import { sameCursor }          from '../shared/protocol.js'
-import { sameRange }           from '../shared/protocol.js'
-import type { Clock }          from './clock.js'
+import type { ClientMessage }     from '../shared/protocol.js'
+import type { CursorPosition }    from '../shared/protocol.js'
+import { PERSONAL }               from '../shared/protocol.js'
+import type { RangeSelection }    from '../shared/protocol.js'
+import type { ServerMessage }     from '../shared/protocol.js'
+import type { Transaction }       from '../shared/protocol.js'
+import type { User }              from '../shared/protocol.js'
+import { compareTransactions }    from '../shared/protocol.js'
+import { sameCursor }             from '../shared/protocol.js'
+import { sameRange }              from '../shared/protocol.js'
+import type { Clock }             from './clock.js'
 import type { CollectionOptions } from './collections.js'
-import type { InputPairOptions } from './field-address.js'
-import { newId }              from './identity.js'
-import { Journal }            from './journal.js'
-import { FormLifecycle }      from './lifecycle.js'
-import { Outbox }             from './outbox.js'
-import type { Plugin }        from './plugin.js'
+import type { InputPairOptions }  from './field-address.js'
+import { newId }                  from './identity.js'
+import { Journal }                from './journal.js'
+import { FormLifecycle }          from './lifecycle.js'
+import { Outbox }                 from './outbox.js'
+import type { Plugin }            from './plugin.js'
 
 interface Services
 {
@@ -25,6 +26,7 @@ interface Services
 	ignore?     : string
 	inputPairs? : string | InputPairOptions
 	plugins     : readonly Plugin[]
+
 	retired(): void
 	send(message: ClientMessage): boolean
 	user(): User | undefined
@@ -64,11 +66,10 @@ export class FormSession
 		this.lifecycle = new FormLifecycle(
 			form, client, collections, plugins, journal,
 			(type, data, key) => this.publish(type, data, key),
-			field => this.focus(field),
-			position => this.cursor(position),
-			selection => this.range(selection),
-			user,
-			ignore, inputPairs
+			field             => this.focus(field),
+			position          => this.cursor(position),
+			selection         => this.range(selection),
+			user, ignore, inputPairs, this.session.startsWith(PERSONAL)
 		)
 		if (entries.length) {
 			this.lifecycle.receive(entries)

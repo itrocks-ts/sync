@@ -3,6 +3,7 @@ import { randomUUID }         from 'node:crypto'
 import { mapServerPresence }  from '../shared/presence-wire.js'
 import { writePresenceField } from '../shared/presence-wire.js'
 import type { ClientMessage } from '../shared/protocol.js'
+import { PERSONAL }           from '../shared/protocol.js'
 import type { User }          from '../shared/protocol.js'
 import { sameCursor }         from '../shared/protocol.js'
 import { sameRange }          from '../shared/protocol.js'
@@ -72,6 +73,7 @@ export class SyncEngine<Request> implements SyncServer<Request>
 			return
 		}
 
+		let personalPrefix     = ''
 		let structuredPresence = false
 		const connection: Connection = {
 			client: randomUUID(),
@@ -80,6 +82,9 @@ export class SyncEngine<Request> implements SyncServer<Request>
 			send(message) {
 				if (connection.closed) return
 				try {
+					if (personalPrefix && ('session' in message) && message.session.startsWith(personalPrefix)) {
+						message = { ...message, session: PERSONAL + message.session.slice(personalPrefix.length) }
+					}
 					const wire = structuredPresence
 						? mapServerPresence(message, writePresenceField)
 						: message
@@ -118,7 +123,14 @@ export class SyncEngine<Request> implements SyncServer<Request>
 
 			const user = { id: identified.id, name: identified.name }
 
-			connection.send({ type: 'hello', client: connection.client, user, structuredPresence: true })
+			personalPrefix = PERSONAL + JSON.stringify(user.id) + ':'
+			connection.send({
+				client:             connection.client,
+				personalFields:     true,
+				structuredPresence: true,
+				type:               'hello',
+				user
+			})
 			return user
 		}).catch(() => {
 			close(1008, 'Sync authentication failed')
@@ -139,14 +151,14 @@ export class SyncEngine<Request> implements SyncServer<Request>
 					if ((message.type === 'join') && message.structuredPresence) {
 						structuredPresence = true
 					}
-					await this.receive(connection, message, request, user)
+					await this.receive(connection, message, request, user, personalPrefix)
 				}
 			}).catch(() => close(1011, 'Sync message failed'))
 			return queue
 		})
 	}
 
-	private async join(connection: Connection, id: string, known: string[], request: Request, user: User)
+	private async join(connection: Connection, id: string, known: string[], request: Request, user: User, base: string)
 	{
 		const alreadyJoined = connection.sessions.has(id)
 
@@ -154,7 +166,7 @@ export class SyncEngine<Request> implements SyncServer<Request>
 			let allowed = false
 
 			try {
-				allowed = await this.options.authorizeSession({ request, session: id, user })
+				allowed = await this.options.authorizeSession({ request, session: base, user })
 			}
 			catch {
 				// Give failed access checks the same response as a refused request.
@@ -196,17 +208,25 @@ export class SyncEngine<Request> implements SyncServer<Request>
 		}
 	}
 
-	private async receive(connection: Connection, message: ClientMessage, request: Request, user: User)
-	{
+	private async receive(
+		connection: Connection, message: ClientMessage, request: Request, user: User, personalPrefix: string
+	) {
 		if (message.type === 'ping') {
 			connection.send(pong(message.sent))
 			return
 		}
 
-		const { session: id } = message
+		// Scope every operation by the authenticated account, including detached writes and replay.
+		const personal = message.session.startsWith(PERSONAL)
+		const base     = personal
+			? message.session.slice(PERSONAL.length)
+			: message.session
+		const id = personal
+			? (personalPrefix + base)
+			: base
 
 		if (message.type === 'join') {
-			await this.join(connection, id, message.known, request, user)
+			await this.join(connection, id, message.known, request, user, base)
 			return
 		}
 

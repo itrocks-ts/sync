@@ -135,6 +135,25 @@ The callback may return an element, a single HTML element as a string, or insert
 algorithm recognises variable indices in bracketed or dotted names. `naming(algorithm)` and
 `reconciliation(algorithm)` accept the alternate algorithms described by their exported TypeScript types.
 
+### Personal fields
+
+Add `data-sync-personal` to an input, a group of controls or a form. With `fields()` enabled, devices signed in to
+the same account share those values. Other fields still reach everyone authorised to edit the form.
+
+```html
+<form name="report">
+	<input name="subject">
+	<fieldset data-sync-personal>
+		<textarea name="draft"></textarea>
+	</fieldset>
+</form>
+```
+
+The server checks access to the original form and uses the authenticated user ID to separate personal history.
+Use stable, distinct IDs supplied by your server. The `@personal:` session prefix is reserved. Clients keep personal
+edits local when a server lacks support. Personal fields exchange values only. Collection structure and the list
+of people in the form remain shared. Adding the attribute cannot retract edits that were already shared.
+
 ### Reconnection and saving
 
 Values use the latest corrected timestamp, with a deterministic tie-break. Two people can type into the same field.

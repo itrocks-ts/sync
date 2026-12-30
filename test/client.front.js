@@ -496,3 +496,30 @@ test('echo suppression preserves pending local mutations and releases the observ
 	})
 	assert.deepEqual(seen, ['local before', 'local after'])
 })
+
+test('personal fields follow the same account only, including after reconnecting', async t => {
+	const { pages: [first, second, other], wires } = await pages(
+		t, 3, ['fields', 'focus', 'cursor', 'range'],
+		page => page.addInitScript(() => {
+			document.addEventListener('DOMContentLoaded', () => {
+				document.querySelector('#notes').setAttribute('data-sync-personal', '')
+			})
+		}),
+		{ identities: ['alex', 'alex', 'sam'] }
+	)
+	await first.locator('#notes').fill('Private draft')
+	await first.locator('#text').fill('Shared subject')
+	await eventually(async () => (await second.locator('#notes').inputValue()) === 'Private draft', 'Other device')
+	await eventually(async () => (await other.locator('#text').inputValue()) === 'Shared subject', 'Other author')
+	assert.equal(await other.locator('#notes').inputValue(), 'Draft')
+	await other.locator('#notes').fill('Independent note')
+	await second.evaluate(() => window.fixture.destroy())
+	await second.evaluate(async () => {
+		document.querySelector('#notes').value = ''
+		const { sync } = await import('/dist/client/index.js')
+		window.fixture = sync({ server: '/@itrocks/sync?person=alex' })
+	})
+	await eventually(async () => (await second.locator('#notes').inputValue()) === 'Private draft', 'Personal history')
+	assert.ok(!JSON.stringify(wires[2]).includes('Private draft'))
+	assert.ok(!JSON.stringify(wires[1]).includes('Independent note'))
+})

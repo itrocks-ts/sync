@@ -1,26 +1,38 @@
+import { PERSONAL }      from '../shared/protocol.js'
 import { identifyForms } from './form-identity.js'
 
 export function discoverForms(
 	selector: string,
-	attach: (form: HTMLFormElement, key: string) => void,
-	detach: (key: string) => void,
-	session?: (form: HTMLFormElement) => string
+	attach:   (form: HTMLFormElement, key: string) => void,
+	detach:   (key: string) => void,
+	session?: (form: HTMLFormElement) => string,
+	personal  = false
 ): () => void
 {
-	let active   = new Map<HTMLFormElement, string>()
-	const window = document.defaultView
 	const abort  = new AbortController()
+	let   active = new Map<string, HTMLFormElement>()
+	const window = document.defaultView
 
 	function scan(): void
 	{
-		const next = session ? configuredForms(selector, session) : identifyForms(document, selector)
-		for (const [form, key] of active) {
-			if (next.get(form) !== key) {
+		const forms = session
+			? configuredForms(selector, session)
+			: identifyForms(document, selector)
+		const next = new Map<string, HTMLFormElement>()
+		for (const [form, key] of forms) {
+			if (key.startsWith(PERSONAL)) continue
+			next.set(key, form)
+			if (personal && hasPersonalFields(form)) {
+				next.set(PERSONAL + key, form)
+			}
+		}
+		for (const [key, form] of active) {
+			if (next.get(key) !== form) {
 				detach(key)
 			}
 		}
-		for (const [form, key] of next) {
-			if (active.get(form) !== key) {
+		for (const [key, form] of next) {
+			if (active.get(key) !== form) {
 				attach(form, key)
 			}
 		}
@@ -43,15 +55,27 @@ export function discoverForms(
 	}
 }
 
+function hasPersonalFields(form: HTMLFormElement)
+{
+	const selector = '[data-sync-personal]'
+	if (form.closest(selector) || form.querySelector(selector)) return true
+	return !!form.id && [...form.elements].some(control => !form.contains(control) && control.closest(selector))
+}
+
 function changesForms(record: MutationRecord): boolean
 {
 	const target = record.target
 	if (record.type === 'attributes') {
-		return (target instanceof HTMLFormElement) && ['action', 'id', 'name'].includes(record.attributeName ?? '')
+		return (record.attributeName === 'data-sync-personal')
+			|| (record.attributeName === 'form')
+			|| ((target instanceof HTMLFormElement) && ['action', 'id', 'name'].includes(record.attributeName ?? ''))
 	}
-	if ([...record.addedNodes, ...record.removedNodes].some(node =>
-		(node instanceof Element) && ((node instanceof HTMLFormElement) || node.querySelector('form'))
-	)) return true
+	const selector = 'form, [data-sync-personal]'
+	if (
+		[...record.addedNodes, ...record.removedNodes].some(node =>
+			(node instanceof Element) && (node.matches(selector) || node.querySelector(selector))
+		)
+	) return true
 
 	return (target instanceof Element) && !!target.querySelector('form') && (
 		[...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element)

@@ -607,3 +607,23 @@ test('retains a detached write for a reconnecting participant and then evicts it
 
 	assert.deepEqual((await bob.join()).transactions, [])
 })
+
+test('personal journals use the authenticated user and still require access to the original form', async t => {
+	const open    = await openEndpoint(t, { authorizeSession: ({ session }) => session === form })
+	const alex    = await open('Alex')
+	const device  = await open('Alex')
+	const sam     = await open('Sam')
+	const session = '@personal:' + form
+	const write   = transaction(1, 'Private draft')
+
+	await alex.join(session)
+	alex.send({ type: 'push', session, transactions: [write] })
+	await alex.take('ack')
+	assert.deepEqual((await device.join(session)).transactions.map(row => row.data), ['Private draft'])
+	assert.deepEqual((await sam.join(session)).transactions, [])
+	assert.deepEqual((await sam.join()).transactions, [])
+	for (const room of ['@personal:forbidden', '@personal:"alex":' + form]) {
+		sam.send({ type: 'join', session: room, known: [] })
+		assert.equal((await sam.take('denied')).session, room)
+	}
+})

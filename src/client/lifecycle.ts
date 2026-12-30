@@ -35,12 +35,12 @@ export class FormLifecycle
 		range: (selection: RangeSelection | null) => void,
 		user: () => User | undefined,
 		ignore?: string,
-		inputPairs?: string | InputPairOptions
-	)
-	{
+		inputPairs?: string | InputPairOptions,
+		personal = false
+	) {
 		const collections = new Collections(form, options, client)
 		const configured  = options.some(option => !autoCollections.includes(option))
-		const addresses   = new FieldAddresses(form, collections, ignore, inputPairs)
+		const addresses   = new FieldAddresses(form, collections, ignore, inputPairs, personal)
 		const display     = { caret: true }
 
 		this.observation = new Observation(form, records => {

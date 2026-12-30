@@ -51,8 +51,11 @@ export class FieldAddresses
 	private pairApplied?: InputPairOptions['applied']
 
 	constructor(
-		private form: HTMLFormElement, private collections: Collections, private ignore?: string,
-		inputPairs?: string | InputPairOptions
+		private form:        HTMLFormElement,
+		private collections: Collections,
+		private ignore?:     string,
+		inputPairs?:         string | InputPairOptions,
+		private personal = false
 	) {
 		this.pairSelector = (typeof inputPairs === 'string') ? inputPairs : inputPairs?.selector
 		this.pairApplied  = (typeof inputPairs === 'object') ? inputPairs.applied : undefined
@@ -157,6 +160,15 @@ export class FieldAddresses
 
 	owns(control: Control): boolean
 	{
+		if (!this.belongs(control)) return false
+		const personal = '[data-sync-personal]'
+		const marked   = control.closest(personal) || this.form.closest(personal)
+			|| this.partner(control)?.closest(personal)
+		return !!marked === this.personal
+	}
+
+	private belongs(control: Control): boolean
+	{
 		if (this.ignore && control.matches(this.ignore)) return false
 		if ('form' in control) return control.form === this.form
 		return control.closest('form') === this.form
@@ -205,14 +217,14 @@ export class FieldAddresses
 
 		const candidates = [control.previousElementSibling, control.nextElementSibling].filter(
 			(candidate): candidate is HTMLInputElement => (candidate instanceof HTMLInputElement)
-				&& (candidate.type === 'hidden') && !!candidate.name && this.owns(candidate)
+				&& (candidate.type === 'hidden') && !!candidate.name && this.belongs(candidate)
 		)
 		if (candidates.length !== 1) return
 		const partner = candidates[0]
 		const other   = (partner.previousElementSibling === control)
 			? partner.nextElementSibling
 			: partner.previousElementSibling
-		if (!this.pairInput(other) || !this.owns(other)) return partner
+		if (!this.pairInput(other) || !this.belongs(other)) return partner
 	}
 
 	private pairInput(element: Element | null): element is HTMLInputElement

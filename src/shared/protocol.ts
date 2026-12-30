@@ -11,7 +11,7 @@ export type ClientMessage<Field = string> =
 	| { type: 'range', session: string, selection: RangeSelection<Field> | null }
 
 export type ServerMessage<Field = string> =
-	| { type: 'hello', client: string, user: User, structuredPresence?: true }
+	| { type: 'hello', client: string, user: User, personalFields?: true, structuredPresence?: true }
 	| { type: 'pong', sent: number, time: number }
 	| { type: 'history', session: string, transactions: Transaction[], missing: string[] }
 	| { type: 'transactions', session: string, transactions: Transaction[], recovered?: boolean }
@@ -80,6 +80,7 @@ export interface User
 }
 
 export const DEFAULT_PATH = '/@itrocks/sync'
+export const PERSONAL     = '@personal:'
 
 export function compareTransactions(a: Transaction, b: Transaction): number
 {

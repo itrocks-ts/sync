@@ -26,6 +26,8 @@ export type { MatchRows, RowAssociation, RowSnapshot }                         f
 export type { CollectionOptions, RowCreation }                                 from './collections.js'
 export type { InputPairOptions }                                               from './field-address.js'
 export type { FieldValue }                                                     from './field-value.js'
+export type { Model, ModelFields }                                             from './model.js'
+export { syncModel }                                                           from './model.js'
 export type { FieldChange, Lifecycle, Plugin, PluginContext }                  from './plugin.js'
 export type { ConnectionStatus }                                               from './transport.js'
 export { columnOrder, cursor, fields, focus, hilight, naming, presence, range, reconciliation, rowOrder, rows }

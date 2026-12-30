@@ -1,5 +1,5 @@
 
-export type FieldValue = string | boolean | string[] | null
+export type FieldValue = string | boolean | number | string[] | null
 
 export interface FieldAddress
 {
@@ -26,7 +26,7 @@ export function fieldUpdate(data: unknown): FieldUpdate | undefined
 	const value  = update.value
 	if (!readFieldAddress(update.address)) return
 	if (
-		(value === null) || (typeof value === 'string') || (typeof value === 'boolean')
+		(value === null) || (typeof value === 'string') || (typeof value === 'boolean') || Number.isFinite(value)
 		|| (Array.isArray(value) && value.every(item => typeof item === 'string'))
 	) return update
 }

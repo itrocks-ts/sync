@@ -154,6 +154,28 @@ Use stable, distinct IDs supplied by your server. The `@personal:` session prefi
 edits local when a server lacks support. Personal fields exchange values only. Collection structure and the list
 of people in the form remain shared. Adding the attribute cannot retract edits that were already shared.
 
+### Components with a draft object
+
+Use `syncModel(root, options)` when a component already manages its own draft and controls. The root must contain
+a form or be a form itself. At registration the client reads `name` and `data-property` to identify fields.
+Use `data-sync-personal="start pausedAt"` for personal properties represented by a single control or display.
+Undeclared properties stay local.
+
+```js
+import { syncModel } from '@itrocks/sync/client'
+
+const draft = {}
+const model = syncModel(document.querySelector('form[name=report]'), {
+	apply: values => Object.assign(draft, values),
+	read:  () => draft
+})
+model.join('report:12')
+```
+
+Call `model.update(changes)` after a local edit. In `apply(values)`, merge incoming changes and refresh the view.
+Call `model.join(key)` when switching records, `model.join('')` to leave and `model.destroy()` to stop.
+Use a separate selector when running `sync()` on other forms on the same page.
+
 ### Reconnection and saving
 
 Values use the latest corrected timestamp, with a deterministic tie-break. Two people can type into the same field.

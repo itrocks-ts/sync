@@ -497,6 +497,52 @@ test('echo suppression preserves pending local mutations and releases the observ
 	assert.deepEqual(seen, ['local before', 'local after'])
 })
 
+test('model fields follow their markup across accounts and keep undeclared values local', async t => {
+	const browser = await openBrowser(t)
+	const { url } = await startDemo(t, {
+		'/model': `
+			<article>
+				<header data-sync-personal="start pausedAt"></header>
+				<form><input name="subject"></form>
+				<form data-sync-personal><textarea name="note"></textarea></form>
+				<div data-property="activity" data-sync-personal></div>
+			</article>`
+	})
+	const devices = await Promise.all(['alex', 'alex', 'sam'].map(async person => {
+		const page = await browser.newPage()
+		errorsIn(t, page)
+		const wire = observeWire(page)
+		await page.goto(url + '/model')
+		await page.evaluate(async person => {
+			const { syncModel } = await import('/dist/client/index.js')
+			window.values = {}
+			window.model  = syncModel(document.querySelector('article'), {
+				apply:    values => Object.assign(window.values, values),
+				endpoint: '/@itrocks/sync?person=' + person,
+				read:     () => ({})
+			})
+			window.model.join('work')
+		}, person)
+		return { page, wire }
+	}))
+	const [first, second, other] = devices
+	await eventually(
+		() => devices.every(({ wire }) => wire.filter(frame => frame.type === 'history').length === 2),
+		'Each device joins the shared and personal sessions'
+	)
+	const edits = { activity: 'review', note: 'private draft', pausedAt: 123, start: 0, subject: 'shared' }
+	await first.page.evaluate(values => window.model.update({ ...values, local: 'local value' }), edits)
+	await eventually(
+		async () => second.page.evaluate(() => (window.values.note === 'private draft') && !!window.values.subject),
+		'The same person receives both parts'
+	)
+	await eventually(async () => other.page.evaluate(() => !!window.values.subject), 'Other people receive the subject')
+	assert.deepEqual(await second.page.evaluate(() => window.values), edits)
+	assert.deepEqual(await other.page.evaluate(() => window.values), { subject: 'shared' })
+	assert.ok(!JSON.stringify(other.wire).includes('private draft'))
+	assert.ok(!JSON.stringify(first.wire).includes('local value'))
+})
+
 test('personal fields follow the same account only, including after reconnecting', async t => {
 	const { pages: [first, second, other], wires } = await pages(
 		t, 3, ['fields', 'focus', 'cursor', 'range'],
